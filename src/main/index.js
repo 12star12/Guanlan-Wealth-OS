@@ -16,7 +16,16 @@ let store = null;
 let win = null;
 
 // 截图调试时关掉 GPU 合成，避免抓到过时的画面帧
-if (process.env.GUANLAN_SHOT) app.disableHardwareAcceleration();
+if (process.env.GUANLAN_SHOT || process.env.GUANLAN_STAY) app.disableHardwareAcceleration();
+
+/**
+ * Windows 环境变量按名查不区分大小写，但 Chromium 内部按名遍历。
+ * 同时存在 http_proxy 和 HTTP_PROXY（代理工具常见）会让子进程
+ * 启动失败：窗口一闪就退、毫无报错。这里只留大写那份。
+ */
+for (const name of ['http_proxy', 'https_proxy', 'no_proxy']) {
+  if (process.env[name] !== undefined) delete process.env[name];
+}
 
 // 让 Windows 把任务栏图标归到这个 AppID 下，而不是算作 electron.exe
 if (process.platform === 'win32') app.setAppUserModelId('com.guanlan.wealthos');
@@ -75,7 +84,9 @@ function createWindow() {
             console.log('[pre]', r);
             // 截图通道偶尔会拿到旧帧，所以让页面把断言写进标题，从 stdout 读更可信
             console.log('[title]', win.getTitle());
-            await new Promise((r2) => setTimeout(r2, 1200));
+            // GUANLAN_TAIL=<毫秒>：PRE 之后多等一会儿，留出真键盘输入（SendKeys）的时间窗
+            const tail = Number(process.env.GUANLAN_TAIL) || 1200;
+            await new Promise((r2) => setTimeout(r2, tail));
           }
           if (process.env.GUANLAN_VIEW) {
             const r = await win.webContents.executeJavaScript(
@@ -91,7 +102,7 @@ function createWindow() {
         } catch (e) {
           console.error('[shot] failed', e);
         }
-        app.quit();
+        if (!process.env.GUANLAN_STAY) app.quit();
       }, 2200);
     });
   }
@@ -99,6 +110,22 @@ function createWindow() {
   // 渲染进程崩溃时给出可见提示，而不是静默白屏
   win.webContents.on('render-process-gone', (_e, detail) => {
     console.error('[renderer gone]', detail);
+  });
+}
+
+/**
+ * 单实例锁：两个实例共用一份 guanlan.json，各自全量覆写，
+ * 一边记的账会被另一边的旧状态悄悄抹掉 —— 用户看到的就是
+ * 「输了却不生效」。重复启动时聚焦已有窗口，而不是再开一个。
+ */
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    if (win) {
+      if (win.isMinimized()) win.restore();
+      win.focus();
+    }
   });
 }
 

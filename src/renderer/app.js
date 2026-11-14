@@ -197,40 +197,63 @@ function assetRow(item) {
   // 余额是一个常驻输入框，不是「点出来」的 —— 看不见入口等于不能改
   const field = document.createElement('input');
   field.className = 'a-field';
-  field.inputMode = 'decimal';
   field.autocomplete = 'off';
-  field.value = item.type === 'liability' ? `欠 ${num(item.balance)}` : num(item.balance);
+  field.spellcheck = false;
+  field.value = showVal(item);
   field.title = '直接改，回车或点别处存下';
+
+  // 界面显示 / 聚焦时填的原始数。负债存的是「欠多少」（正数），资产可为负
+  function showVal(it) {
+    return it.type === 'liability' ? `欠 ${num(it.balance)}` : num(it.balance);
+  }
+  function rawVal(it) {
+    // summarize() 返回的负债余额已经是「欠多少」（正数），直接除 100 即可
+    return String(it.balance / 100);
+  }
+
   field.addEventListener('focus', () => {
-    field.value = String(item.balance / 100);
+    field.value = rawVal(item);
     field.select();
   });
-  field.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') { e.preventDefault(); field.blur(); }
-    else if (e.key === 'Escape') { e.preventDefault(); field.value = item.type === 'liability' ? `欠 ${num(item.balance)}` : num(item.balance); field.blur(); }
-  });
-  field.addEventListener('blur', async () => {
-    const raw = String(field.value).replace(/[,，\s¥￥欠]/g, '');
-    const yuan = Number(raw);
 
-    if (raw === '' || !Number.isFinite(yuan)) {
-      field.value = item.type === 'liability' ? `欠 ${num(item.balance)}` : num(item.balance);
-      aMsg('没看懂这个数');
+  field.addEventListener('keydown', (e) => {
+    // 输入法组字中：Enter 是确认候选词，不是保存 —— 此时 blur 会把整个输入丢掉
+    if (e.isComposing || e.keyCode === 229) return;
+    if (e.key === 'Enter') { e.preventDefault(); field.blur(); }
+    else if (e.key === 'Escape') { field.value = showVal(item); field.blur(); }
+  });
+
+  field.addEventListener('blur', async () => {
+    const rawTrim = String(field.value).trim();
+    const yuan = (typeof parseYuanInput === 'function' ? parseYuanInput(rawTrim) : Number(rawTrim.replace(/[^\d.-]/g, '')) || null);
+
+    if (yuan === null) {
+      // 空着离开 = 只是路过，安静还原；输了认不出的才提示
+      field.value = showVal(item);
+      if (rawTrim !== '') aMsg('没认出来，直接输数字就行，比如 6420');
       return;
     }
 
     if (Math.round(yuan * 100) === item.balance) {
-      field.value = item.type === 'liability' ? `欠 ${num(item.balance)}` : num(item.balance);
+      field.value = showVal(item);
       return;
     }
 
     const r = await window.api.setBalance({ id: item.id, amount: yuan });
     if (!r.ok) aMsg(r.reason || '没改成');
 
-    const view = await loadAssets();
+    // await 期间用户可能已经点到了下一行 —— 记下它，重渲染后把焦点还回去，
+    // 否则点到的输入框被重建，接着敲的字全进了空气里
+    const active = document.activeElement;
+    const nextId = active && active.closest ? active.closest('.a-row')?.dataset?.id : null;
+
+    await loadAssets();
     await loadDashboard();
-    // 重渲染之后焦点会丢，这里不抢焦点，等用户自己点下一个
-    return view;
+
+    if (nextId && nextId !== item.id) {
+      const nf = document.querySelector(`.a-row[data-id="${nextId}"] .a-field`);
+      if (nf) nf.focus();
+    }
   });
 
   const del = document.createElement('button');
