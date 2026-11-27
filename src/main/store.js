@@ -20,6 +20,7 @@ const EMPTY = () => ({
   accounts: [],
   transactions: [],
   journals: [],
+  conversations: [],
   meta: { demo: false },
 });
 
@@ -37,6 +38,7 @@ class Store {
         // 老数据补齐：资产调整账户 + 日记字段，补了就落盘，别每次开机重补
         let dirty = ensureAccounts(this.data);
         if (ensureJournals(this.data)) dirty = true;
+        if (ensureConversations(this.data)) dirty = true;
         if (dirty) this.save();
       } else {
         this.data = EMPTY();
@@ -65,6 +67,7 @@ class Store {
   get accounts() { return this.data.accounts; }
   get transactions() { return this.data.transactions; }
   get journals() { return this.data.journals; }
+  get conversations() { return this.data.conversations; }
 
   addTransaction(tx) {
     this.data.transactions.push(tx);
@@ -127,6 +130,57 @@ class Store {
     this.data.journals.splice(i, 1);
     this.save();
     return true;
+  }
+
+  /* ---------------- 和观澜谈谈 ----------------
+     咨询对话按天存，独立于日记正文；删日记不删对话。 */
+
+  getConversation(date) {
+    const c = (this.data.conversations || []).find((x) => x.date === date);
+    return c || { date, turns: [] };
+  }
+
+  appendTurn(date, turn) {
+    let c = (this.data.conversations || []).find((x) => x.date === date);
+    if (!c) {
+      c = { date, turns: [], createdAt: now() };
+      this.data.conversations.push(c);
+    }
+    const t = {
+      id: 't' + Date.now().toString(36) + Math.floor(Math.random() * 1e5).toString(36),
+      role: turn.role === 'user' ? 'user' : 'guide',
+      text: String(turn.text || ''),
+      source: turn.source === 'ai' ? 'ai' : 'local',
+      theme: turn.theme || '',
+      at: now(),
+    };
+    c.turns.push(t);
+    // 只留最近 60 轮，避免本地文件无限膨胀
+    if (c.turns.length > 60) c.turns = c.turns.slice(-60);
+    c.updatedAt = now();
+    this.save();
+    return c.turns;
+  }
+
+  /**
+   * AI 那句回来后按 id 替换对应那一轮的本地回应。
+   * 用 id 而不是「最后一条」：用户连说两句时两个请求并发，不能互相覆盖。
+   */
+  replaceGuide(date, turnId, text, source) {
+    const c = (this.data.conversations || []).find((x) => x.date === date);
+    if (!c) return null;
+    const t = c.turns.find((x) => x.id === turnId && x.role === 'guide');
+    if (!t) return null;
+    t.text = String(text);
+    t.source = source === 'ai' ? 'ai' : 'local';
+    this.save();
+    return c.turns;
+  }
+
+  clearConversation(date) {
+    this.data.conversations = (this.data.conversations || []).filter((x) => x.date !== date);
+    this.save();
+    return { date, turns: [] };
   }
 
   /* ---------------- 账户 ---------------- */
@@ -241,6 +295,13 @@ function ensureAccounts(data) {
 function ensureJournals(data) {
   if (Array.isArray(data.journals)) return false;
   data.journals = [];
+  return true;
+}
+
+/** 老数据没有 conversations 字段，补齐但不覆盖已有内容 */
+function ensureConversations(data) {
+  if (Array.isArray(data.conversations)) return false;
+  data.conversations = [];
   return true;
 }
 

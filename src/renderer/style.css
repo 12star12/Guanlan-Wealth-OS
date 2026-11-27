@@ -794,16 +794,51 @@ p.nil{font-size:12.5px;color:var(--ink-3);letter-spacing:.06em}
 .j-actions .msg{margin-left:auto}
 .j-new{font-size:12px}
 
-/* 鼓励：一句，不喧哗 */
-.j-bless{
-  margin:22px 0 30px;padding:20px 24px;border-radius:2px;
-  border:1px solid rgba(178,58,46,.25);background:rgba(178,58,46,.035);
+/* 观澜 · 财务心理咨询师：常驻对话区 */
+.j-talk{
+  margin:22px 0 26px;padding:18px 20px 16px;border-radius:2px;
+  border:1px solid rgba(100,121,79,.28);background:rgba(100,121,79,.035);
 }
-.jb-k{
-  font-family:var(--mono);font-size:9.5px;letter-spacing:.26em;
-  color:var(--red);margin-bottom:10px;
+.jt-head{display:flex;align-items:flex-start;gap:16px;margin-bottom:14px}
+.jt-k{font-family:var(--mono);font-size:9.5px;letter-spacing:.26em;color:var(--green);margin-bottom:7px}
+.jt-sub{font-size:12px;line-height:1.8;color:var(--ink-3)}
+.jt-side{margin-left:auto;flex:none;display:flex;align-items:center;gap:12px;padding-top:2px}
+.jt-badge{
+  font-family:var(--mono);font-size:9.5px;letter-spacing:.12em;
+  padding:4px 8px;border:1px solid rgba(100,121,79,.4);
+  color:var(--green);border-radius:2px;white-space:nowrap;
 }
-.jb-t{font-size:16px;line-height:2;letter-spacing:.08em;color:var(--ink)}
+.jt-badge.ai{border-color:rgba(178,58,46,.4);color:var(--red)}
+.jt-clear{font-size:11.5px}
+.jt-body{max-height:440px;overflow-y:auto;padding-right:4px}
+.jt-empty{padding:14px 2px;font-size:13px;color:var(--ink-3);line-height:1.9}
+.jt-turn{margin-bottom:14px}
+.jt-turn.user{text-align:right}
+.jt-who{font-family:var(--mono);font-size:9px;letter-spacing:.16em;color:var(--ink-3);margin-bottom:6px}
+.jt-bubble{
+  display:inline-block;max-width:88%;text-align:left;
+  padding:11px 14px;border-radius:2px;
+  font-size:13.5px;line-height:1.95;letter-spacing:.03em;white-space:pre-wrap;
+}
+.jt-turn.guide .jt-bubble{
+  background:rgba(255,255,255,.55);
+  border-left:2px solid rgba(100,121,79,.55);color:var(--ink);
+}
+.jt-turn.user .jt-bubble{background:rgba(43,38,32,.06);color:var(--ink-2)}
+.jt-src{
+  display:block;margin-top:7px;font-family:var(--mono);
+  font-size:9px;letter-spacing:.12em;color:var(--ink-3);
+}
+.jt-row{display:flex;gap:10px;margin-top:8px}
+.jt-input{
+  flex:1;min-width:0;font-family:var(--serif);font-size:13.5px;
+  padding:9px 11px;color:var(--ink);background:var(--paper);
+  border:1px solid rgba(43,38,32,.18);border-radius:2px;outline:none;
+}
+.jt-input:focus{border-color:var(--green)}
+.jt-msg{margin-top:9px;min-height:16px;font-size:11.5px;color:var(--ink-3)}
+.jt-msg.err{color:var(--red)}
+.jt-msg.ok{color:var(--green)}
 
 .j-list{border-top:1px solid rgba(43,38,32,.10)}
 .j-item{padding:20px 2px 18px;border-bottom:1px solid rgba(43,38,32,.10)}

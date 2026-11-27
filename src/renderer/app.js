@@ -990,9 +990,12 @@ function renderReport(r) {
   </div>`;
 }
 
-/* ---------------- 财富日记 ---------------- */
+/* ---------------- 财富日记 / 和观澜谈谈 ---------------- */
 
-let JSTATE = { journals: [], facts: {}, today: dateStr(), ai: {}, editingDate: null };
+let JSTATE = {
+  journals: [], facts: {}, today: dateStr(), ai: {}, turns: [],
+  editingDate: null, talkDate: null, loaded: false,
+};
 
 function jMsg(text, kind) {
   const el = $('j-msg');
@@ -1000,12 +1003,51 @@ function jMsg(text, kind) {
   el.className = 'msg' + (kind ? ' ' + kind : '');
 }
 
-function showBless(enc) {
-  const box = $('j-bless');
-  if (!enc || !enc.text) { box.hidden = true; return; }
-  box.hidden = false;
-  $('jb-src').textContent = enc.source === 'ai' ? 'A I  写 给 你' : '观 澜  写 给 你';
-  $('jb-text').textContent = enc.text;
+function talkMsg(text, kind) {
+  const el = $('jt-msg');
+  el.textContent = text || '';
+  el.className = 'jt-msg' + (kind ? ' ' + kind : '');
+}
+
+/** Key 在不在，做成常驻徽标 —— 不用打开设置面板猜「到底存住没」 */
+function renderBadge(ai) {
+  const el = $('jt-badge');
+  if (ai && ai.configured) {
+    el.textContent = 'AI 已接上';
+    el.className = 'jt-badge ai';
+    el.title = `Key 存在${ai.storage || '本机'}${ai.savedAt ? ' · ' + ai.savedAt.slice(0, 10) : ''}`;
+  } else {
+    el.textContent = '本地陪伴';
+    el.className = 'jt-badge';
+    el.title = '没接 AI 也完整可用';
+  }
+}
+
+function renderTalk(turns) {
+  const el = $('jt-body');
+  JSTATE.turns = turns || [];
+  if (!JSTATE.turns.length) {
+    el.innerHTML = '<div class="jt-empty">还没聊过。写完日记存下，观澜会先回一句；也可以直接在下面说一句。</div>';
+    return;
+  }
+  el.innerHTML = JSTATE.turns.map((t) => {
+    const isUser = t.role === 'user';
+    const src = isUser ? ''
+      : `<span class="jt-src">${t.source === 'ai' ? 'AI 换了种说法' : '本机 · 按账目事实'}</span>`;
+    return `<div class="jt-turn ${isUser ? 'user' : 'guide'}">
+      <div class="jt-who">${isUser ? '你' : '观 澜'}</div>
+      <div class="jt-bubble">${esc(t.text)}${src}</div>
+    </div>`;
+  }).join('');
+  // 轮数少时从头看完整，别把第一句切掉半截；聊多了才滚到最新
+  el.scrollTop = JSTATE.turns.length > 3 ? el.scrollHeight : 0;
+}
+
+/** 对话按天存：改日期、点开旧日记，都切到那天的对话 */
+async function loadTalk(date) {
+  JSTATE.talkDate = date || JSTATE.today;
+  const r = await window.api.counselHistory(JSTATE.talkDate);
+  renderTalk(r.turns);
 }
 
 /** 本月事实当写作提示 —— 说法由主进程给，界面不另算一套 */
@@ -1035,7 +1077,7 @@ function renderJList(list) {
         </div>
       </div>
       <div class="ji-text">${esc(it.text)}</div>
-      ${it.encouragement ? `<div class="ji-bless"><span class="ji-src">${it.encouragement.source === 'ai' ? 'AI' : '观澜'}</span>${esc(it.encouragement.text)}</div>` : ''}
+      ${it.encouragement ? `<div class="ji-bless"><span class="ji-src">${it.encouragement.source === 'ai' ? 'AI' : '观澜'}</span>${esc(String(it.encouragement.text).replace(/\n+/g, ' ').slice(0, 72))}…</div>` : ''}
     </div>`).join('');
 
   el.querySelectorAll('[data-act]').forEach((btn) => {
@@ -1056,7 +1098,7 @@ function editJournal(item) {
   $('j-count').textContent = `${item.text.length} 字`;
   JSTATE.editingDate = item.date;
   $('btn-j-new').hidden = false;
-  showBless(item.encouragement);
+  loadTalk(item.date);
   jMsg('');
   $('j-text').focus();
   window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -1065,9 +1107,9 @@ function editJournal(item) {
 function aiStatusLine(state, msg, kind) {
   const el = $('j-ai-status');
   el.className = 'j-ai-status' + (kind ? ' ' + kind : '');
-  el.textContent = msg || (state.configured
-    ? `已配置 ${state.model}${state.encrypted ? '（系统加密保存）' : '（明文保存在本机）'}。写日记时会多一句。`
-    : '还没配置 —— 现在用的是按账目事实写的本地鼓励，照常可用。');
+  el.textContent = msg || (state && state.configured
+    ? `已接上 · ${state.model} · Key 存在${state.storage || '本机'}${state.savedAt ? '（' + state.savedAt.slice(0, 10) + '）' : ''}。关掉重开也还在。`
+    : '还没配置 —— 现在用的是本机按账目事实写的回应，照常可用。');
 }
 
 async function loadJournal() {
@@ -1076,30 +1118,37 @@ async function loadJournal() {
   JSTATE.facts = r.facts;
   JSTATE.today = r.today;
   JSTATE.ai = r.ai;
+  JSTATE.turns = r.turns || [];
 
   $('j-today').textContent = clockCN();
   if (!JSTATE.editingDate && !$('j-date').value) $('j-date').value = r.today;
+  if (!JSTATE.talkDate) JSTATE.talkDate = $('j-date').value || r.today;
+
+  // 首次进日记页：今天写过就把原文载回来。
+  // 否则空编辑器 + 「一天一篇」会让用户再写一句就把整篇覆盖掉。
+  if (!JSTATE.loaded) {
+    JSTATE.loaded = true;
+    const todays = r.journals.find((j) => j.date === r.today);
+    if (todays) {
+      $('j-text').value = todays.text;
+      $('j-count').textContent = `${todays.text.length} 字`;
+      JSTATE.editingDate = r.today;
+      $('btn-j-new').hidden = false;
+    }
+  }
   renderFacts(r.facts);
   renderJList(r.journals);
+  renderBadge(r.ai);
+  // 对话始终按当前编辑的那天取，别把历史日记的对话刷成今天的
+  const talk = await window.api.counselHistory(JSTATE.talkDate);
+  renderTalk(talk.turns);
   aiStatusLine(r.ai);
 }
 
-/** AI 那句是锦上添花：本地鼓励已经落盘并显示了，失败就安静地保持原样 */
-async function askAI(saved, date, text) {
-  const r = await window.api.aiEncourage({ date, text });
-  if (!r.ok) return;
-
-  // 用户可能在这几秒里改了正文或换了日期，别把新写的内容覆盖掉
-  if ($('j-text').value !== text || $('j-date').value !== date) return;
-
-  const updated = await window.api.saveJournal({
-    date,
-    text,
-    encouragement: { source: 'ai', text: r.text },
-  });
-  if (!updated.ok) return;
-  showBless(updated.journal.encouragement);
-  await loadJournal();
+/** AI 那句只替换指定那一轮的文字：本地回应已落盘并显示，失败就安静保持原样 */
+async function refineTalk(date, text, turnId) {
+  const r = await window.api.refineCounsel({ date, text, turnId });
+  if (r.ok) renderTalk(r.turns);
 }
 
 async function saveJournal() {
@@ -1110,12 +1159,16 @@ async function saveJournal() {
   if (!r.ok) { jMsg(r.reason, 'err'); return; }
 
   JSTATE.editingDate = date;
-  showBless(r.journal.encouragement);
+  JSTATE.talkDate = date;
+  renderTalk(r.turns || []);
   jMsg('存下了', 'ok');
   $('btn-j-new').hidden = false;
   await loadJournal();
 
-  if (JSTATE.ai && JSTATE.ai.configured) askAI(r.journal, date, text);
+  // 只请 AI 换「刚刚这一句」，并发时也不会覆盖用户后面说的话
+  if (r.targetId && JSTATE.ai && JSTATE.ai.configured) {
+    refineTalk(date, text, r.targetId);
+  }
 }
 
 $('btn-j-save').addEventListener('click', saveJournal);
@@ -1124,15 +1177,58 @@ $('j-text').addEventListener('input', () => {
   $('j-count').textContent = `${$('j-text').value.length} 字`;
 });
 
+$('j-date').addEventListener('change', () => {
+  JSTATE.talkDate = $('j-date').value || JSTATE.today;
+  loadTalk(JSTATE.talkDate);
+});
+
 $('btn-j-new').addEventListener('click', () => {
   $('j-date').value = JSTATE.today;
   $('j-text').value = '';
   $('j-count').textContent = '0 字';
   JSTATE.editingDate = null;
   $('btn-j-new').hidden = true;
-  $('j-bless').hidden = true;
   jMsg('');
+  talkMsg('');
+  loadTalk(JSTATE.today);
   $('j-text').focus();
+});
+
+/* ---------- 和观澜谈谈 ---------- */
+
+async function sendTalk() {
+  const input = $('jt-input');
+  const text = input.value.trim();
+  if (!text) { talkMsg('先写一句。', 'err'); return; }
+  const date = JSTATE.talkDate || $('j-date').value || JSTATE.today;
+
+  input.value = '';
+  talkMsg('观澜在听…');
+  const r = await window.api.askCounsel({ date, text });
+  if (!r.ok) { talkMsg(r.reason, 'err'); return; }
+  renderTalk(r.turns);
+  talkMsg('');
+
+  if (r.targetId && JSTATE.ai && JSTATE.ai.configured) {
+    await refineTalk(date, text, r.targetId);
+  }
+}
+
+$('btn-talk-send').addEventListener('click', sendTalk);
+$('jt-input').addEventListener('keydown', (e) => {
+  // 输入法组字时回车只确认候选词，别把半截话发出去
+  if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) {
+    e.preventDefault();
+    sendTalk();
+  }
+});
+
+$('btn-talk-clear').addEventListener('click', async () => {
+  const date = JSTATE.talkDate || JSTATE.today;
+  if (!confirm('清空这一天的对话？\n\n日记正文不会受影响。')) return;
+  const r = await window.api.clearCounsel(date);
+  renderTalk(r.turns);
+  talkMsg('清空了。', 'ok');
 });
 
 /* ---------- 可选 AI 设置 ---------- */
@@ -1141,33 +1237,46 @@ $('btn-ai-toggle').addEventListener('click', () => {
   $('j-ai-form').hidden = !$('j-ai-form').hidden;
 });
 
+function resetKeyInput() {
+  const input = $('j-ai-key');
+  input.type = 'password';
+  input.value = '';
+  input.disabled = false;
+  input.placeholder = '粘贴 API Key';
+}
+
 $('btn-ai-save').addEventListener('click', async () => {
-  const key = $('j-ai-key').value.trim();
+  const input = $('j-ai-key');
+  const key = input.value.trim();
   if (!key) { aiStatusLine(JSTATE.ai, '先粘贴一个 Key。', 'err'); return; }
   const r = await window.api.aiSetKey(key);
   if (!r.ok) { aiStatusLine(JSTATE.ai, r.reason, 'err'); return; }
-  $('j-ai-key').value = '';
+
+  // 别再清空成一片空白 —— 留个掩码，让「存住了」一眼可见
+  input.type = 'text';
+  input.value = `已保存 · ${key.slice(0, 4)}••••${key.slice(-4)}`;
+  input.disabled = true;
   JSTATE.ai = r;
-  aiStatusLine(r, '存好了。下次写日记会多一句 AI 的鼓励。', 'ok');
+  renderBadge(r);
+  aiStatusLine(r, '存好了。关掉重开也还在。', 'ok');
 });
 
 $('btn-ai-clear').addEventListener('click', async () => {
   const r = await window.api.aiClearKey();
   JSTATE.ai = r;
-  $('j-ai-key').value = '';
-  aiStatusLine(r, '清掉了，回到本地鼓励。', 'ok');
+  resetKeyInput();
+  renderBadge(r);
+  aiStatusLine(r, '清掉了，回到本地陪伴。', 'ok');
 });
 
 $('btn-ai-test').addEventListener('click', async () => {
-  const text = $('j-text').value.trim() || '今天把账理清了。';
-  aiStatusLine(JSTATE.ai, '正在问一句…');
-  const r = await window.api.aiEncourage({ date: $('j-date').value || JSTATE.today, text });
-  if (r.ok) {
-    showBless({ text: r.text, source: 'ai' });
-    aiStatusLine(JSTATE.ai, '来了，写在上面。', 'ok');
-  } else {
-    aiStatusLine(JSTATE.ai, `没接上（${r.reason}），本地那句照常可用。`, 'err');
-  }
+  aiStatusLine(JSTATE.ai, '正在连一下…');
+  const r = await window.api.aiEncourage({
+    date: JSTATE.talkDate || JSTATE.today,
+    text: '最近有点慌，想聊聊钱的事。',
+  });
+  if (r.ok) aiStatusLine(JSTATE.ai, '接上了。观澜会在你说话时换种说法回应。', 'ok');
+  else aiStatusLine(JSTATE.ai, `没接上（${r.reason}），本地陪伴照常可用。`, 'err');
 });
 
 /* ---------------- 清空示例 ---------------- */

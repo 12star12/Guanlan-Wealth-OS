@@ -5,6 +5,8 @@ out/
 .DS_Store
 Thumbs.db
 .env
+# API Key 只存 AppData，绝不进仓库（防御性兜底）
+ai-key.*
 shot-*.png
 r-*.png
 t.png

@@ -35,7 +35,13 @@ contextBridge.exposeInMainWorld('api', {
   saveJournal: (payload) => ipcRenderer.invoke('journal:save', payload),
   deleteJournal: (id) => ipcRenderer.invoke('journal:delete', id),
 
-  /* AI 鼓励：status 只回「配了没」，Key 本身永远不回渲染进程 */
+  /* 和观澜谈谈：财务心理咨询（多轮，本地先落盘，AI 回来再替换同一轮） */
+  counselHistory: (date) => ipcRenderer.invoke('counsel:history', { date }),
+  askCounsel: (payload) => ipcRenderer.invoke('counsel:ask', payload || {}),
+  refineCounsel: (payload) => ipcRenderer.invoke('counsel:refine', payload || {}),
+  clearCounsel: (date) => ipcRenderer.invoke('counsel:clear', { date }),
+
+  /* AI：status 只回「配了没」，Key 本身永远不回渲染进程 */
   aiStatus: () => ipcRenderer.invoke('ai:status'),
   aiSetKey: (key) => ipcRenderer.invoke('ai:set-key', key),
   aiClearKey: () => ipcRenderer.invoke('ai:clear-key'),

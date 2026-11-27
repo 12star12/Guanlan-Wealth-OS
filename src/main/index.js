@@ -12,6 +12,7 @@ const report = require('../core/report');
 const feedback = require('../core/feedback');
 const assets = require('../core/assets');
 const journal = require('../core/journal');
+const counsel = require('../core/counsel');
 const ai = require('./ai');
 
 let store = null;
@@ -441,48 +442,103 @@ ipcMain.handle('journal:list', () => {
     facts: factsFor(today, false),
     today,
     ai: ai.status(),
+    turns: store.getConversation(today).turns,
   };
 });
 
 /**
  * 保存（一天一篇，同一天再写就是改）。
- * 本地鼓励先落盘 —— 用户立刻看得到；AI 那句是回来后再覆盖鼓励字段，
- * text 不变、日期不变，所以还是同一篇。
+ * 咨询师的第一句回应本地先落盘，用户立刻看得到；AI 那句回来后只替换
+ * 同一轮的文字，不新增气泡、不改动日记正文。
  */
 ipcMain.handle('journal:save', (_e, p = {}) => {
   const check = journal.validateJournal(p);
   if (!check.ok) return { ok: false, reason: check.reason };
 
   const facts = factsFor(check.date, true);
-  let encouragement = null;
+  const conv = store.getConversation(check.date);
 
+  let reply = null;
   if (p.encouragement && p.encouragement.source === 'ai') {
-    const clean = journal.sanitizeAI(p.encouragement.text);
-    if (clean) {
-      encouragement = { text: clean, source: 'ai', at: localISO(new Date()) };
-    }
+    const clean = counsel.sanitizeCounsel(p.encouragement.text);
+    if (clean) reply = { text: clean, source: 'ai', theme: '' };
   }
-
-  if (!encouragement) {
-    const local = journal.localEncouragement({
-      text: check.text,
-      facts,
-      journals: store.journals,
-      today: localISO(new Date()).slice(0, 10),
-    });
-    encouragement = { text: local, source: 'local', at: localISO(new Date()) };
+  if (!reply) {
+    const local = counsel.localReply({ text: check.text, facts, history: conv.turns });
+    reply = { text: local.text, source: 'local', theme: local.theme };
   }
 
   const saved = store.saveJournal({
     date: check.date,
     text: check.text,
-    encouragement,
+    encouragement: { text: reply.text, source: reply.source, at: localISO(new Date()) },
   });
 
-  return { ok: true, journal: saved, facts };
+  // 当天第一次写：这句就是对话的开场；之后改日记不重复追加
+  let turns = store.getConversation(check.date).turns;
+  let targetId = null;
+  if (!turns.length) {
+    turns = store.appendTurn(check.date, { role: 'guide', ...reply });
+    targetId = turns[turns.length - 1].id;
+  }
+
+  return { ok: true, journal: saved, facts, turns, targetId };
 });
 
 ipcMain.handle('journal:delete', (_e, id) => ({ ok: store.deleteJournal(id) }));
+
+/* ---------- 和观澜谈谈：财务心理咨询（多轮） ---------- */
+
+const validDate = (d) => (/^\d{4}-\d{2}-\d{2}$/.test(String(d || ''))
+  ? d : localISO(new Date()).slice(0, 10));
+
+ipcMain.handle('counsel:ask', (_e, p = {}) => {
+  const date = validDate(p.date);
+  const text = String(p.text || '').trim();
+  if (!text) return { ok: false, reason: '还没写呢' };
+  if (text.length > 2000) return { ok: false, reason: '先写短一点，2000 字以内' };
+
+  const before = store.getConversation(date).turns;
+  store.appendTurn(date, { role: 'user', text });
+
+  // 本地咨询师先落盘并显示；AI 那句回来后替换同一轮，失败就安静保持这句
+  const local = counsel.localReply({ text, facts: factsFor(date, false), history: before });
+  const turns = store.appendTurn(date, {
+    role: 'guide', text: local.text, source: 'local', theme: local.theme,
+  });
+  return { ok: true, turns, theme: local.theme, targetId: turns[turns.length - 1].id };
+});
+
+ipcMain.handle('counsel:refine', async (_e, p = {}) => {
+  const date = validDate(p.date);
+  const text = String(p.text || '').trim();
+  const all = store.getConversation(date).turns;
+  // 只带目标那一轮之前的上下文，别让模型以为自己已经答过
+  const idx = p.turnId ? all.findIndex((t) => t.id === p.turnId) : -1;
+  const history = idx >= 0 ? all.slice(0, idx) : all;
+
+  const r = await ai.counsel({
+    text,
+    date,
+    facts: factsFor(date, false),
+    journals: store.listJournals().slice(0, 2),
+    history,
+  });
+  if (!r.ok) return { ok: false, reason: r.reason, turns: all };
+  if (!p.turnId) return { ok: false, reason: '这一轮已经过去了', turns: all };
+  const turns = store.replaceGuide(date, p.turnId, r.text, 'ai') || all;
+  return { ok: true, turns };
+});
+
+ipcMain.handle('counsel:history', (_e, p = {}) => ({
+  ok: true,
+  turns: store.getConversation(validDate(p && p.date)).turns,
+}));
+
+ipcMain.handle('counsel:clear', (_e, p = {}) => {
+  const date = validDate(p && p.date);
+  return { ok: true, turns: store.clearConversation(date).turns };
+});
 
 /* ---------- AI（Key 只进不出） ---------- */
 
@@ -492,13 +548,16 @@ ipcMain.handle('ai:set-key', (_e, key) => ai.setKey(key));
 
 ipcMain.handle('ai:clear-key', () => ai.clearKey());
 
+/** 「问一句」也走同一套咨询师口径，不再是一次性鼓励 */
 ipcMain.handle('ai:encourage', async (_e, p = {}) => {
-  const r = await ai.encourage({
+  const date = validDate(p.date);
+  return ai.counsel({
     text: p.text || '',
-    date: p.date || localISO(new Date()).slice(0, 10),
-    facts: factsFor(p.date || localISO(new Date()).slice(0, 10)),
+    date,
+    facts: factsFor(date, false),
+    journals: store.listJournals().slice(0, 2),
+    history: [],
   });
-  return r;
 });
 
 /* ============================================================
