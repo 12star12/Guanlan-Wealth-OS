@@ -442,6 +442,7 @@ ipcMain.handle('journal:list', () => {
     facts: factsFor(today, false),
     today,
     ai: ai.status(),
+    settings: store.getSettings(),
     turns: store.getConversation(today).turns,
   };
 });
@@ -457,14 +458,15 @@ ipcMain.handle('journal:save', (_e, p = {}) => {
 
   const facts = factsFor(check.date, true);
   const conv = store.getConversation(check.date);
+  const ask = store.getSettings().talkAsk;
 
   let reply = null;
   if (p.encouragement && p.encouragement.source === 'ai') {
-    const clean = counsel.sanitizeCounsel(p.encouragement.text);
+    const clean = counsel.sanitizeCounsel(p.encouragement.text, { ask });
     if (clean) reply = { text: clean, source: 'ai', theme: '' };
   }
   if (!reply) {
-    const local = counsel.localReply({ text: check.text, facts, history: conv.turns });
+    const local = counsel.localReply({ text: check.text, facts, history: conv.turns, ask });
     reply = { text: local.text, source: 'local', theme: local.theme };
   }
 
@@ -502,7 +504,8 @@ ipcMain.handle('counsel:ask', (_e, p = {}) => {
   store.appendTurn(date, { role: 'user', text });
 
   // 本地咨询师先落盘并显示；AI 那句回来后替换同一轮，失败就安静保持这句
-  const local = counsel.localReply({ text, facts: factsFor(date, false), history: before });
+  const ask = store.getSettings().talkAsk;
+  const local = counsel.localReply({ text, facts: factsFor(date, false), history: before, ask });
   const turns = store.appendTurn(date, {
     role: 'guide', text: local.text, source: 'local', theme: local.theme,
   });
@@ -523,6 +526,7 @@ ipcMain.handle('counsel:refine', async (_e, p = {}) => {
     facts: factsFor(date, false),
     journals: store.listJournals().slice(0, 2),
     history,
+    ask: store.getSettings().talkAsk,
   });
   if (!r.ok) return { ok: false, reason: r.reason, turns: all };
   if (!p.turnId) return { ok: false, reason: '这一轮已经过去了', turns: all };
@@ -539,6 +543,15 @@ ipcMain.handle('counsel:clear', (_e, p = {}) => {
   const date = validDate(p && p.date);
   return { ok: true, turns: store.clearConversation(date).turns };
 });
+
+/* ---------- 偏好设置：不追问开关，默认关 ---------- */
+
+ipcMain.handle('settings:get', () => ({ ok: true, settings: store.getSettings() }));
+
+ipcMain.handle('settings:set-talk-ask', (_e, on) => ({
+  ok: true,
+  settings: store.setTalkAsk(!!on),
+}));
 
 /* ---------- AI（Key 只进不出） ---------- */
 
@@ -557,6 +570,7 @@ ipcMain.handle('ai:encourage', async (_e, p = {}) => {
     facts: factsFor(date, false),
     journals: store.listJournals().slice(0, 2),
     history: [],
+    ask: store.getSettings().talkAsk,
   });
 });
 

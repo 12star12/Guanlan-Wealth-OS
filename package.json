@@ -1,6 +1,6 @@
 {
   "name": "guanlan-wealth-os",
-  "version": "0.1.0",
+  "version": "0.7.0",
   "description": "观澜 · 个人财富操作系统",
   "main": "src/main/index.js",
   "author": "12star12",

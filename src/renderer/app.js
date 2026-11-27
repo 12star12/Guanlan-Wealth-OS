@@ -1023,6 +1023,23 @@ function renderBadge(ai) {
   }
 }
 
+/** 旧气泡里那句「可以想想：…」只在展示时隐去，不改落盘数据 */
+function displayTalkText(text) {
+  const s = String(text == null ? '' : text);
+  if (JSTATE.settings && JSTATE.settings.talkAsk) return s;
+  return s.replace(/(?:^|\n+)[ \t]*可以想想[：:][\s\S]*$/, '').trimEnd();
+}
+
+/** 开关常驻可见：当前状态一眼看得出，不用猜「到底关没关」 */
+function renderTalkPref(settings) {
+  const on = !!(settings && settings.talkAsk);
+  JSTATE.settings = { talkAsk: on };
+  $('jt-ask').checked = on;
+  $('jt-ask-state').textContent = on
+    ? '现在：回应末尾会带一句轻问'
+    : '现在：只接住，不追问';
+}
+
 function renderTalk(turns) {
   const el = $('jt-body');
   JSTATE.turns = turns || [];
@@ -1036,12 +1053,21 @@ function renderTalk(turns) {
       : `<span class="jt-src">${t.source === 'ai' ? 'AI 换了种说法' : '本机 · 按账目事实'}</span>`;
     return `<div class="jt-turn ${isUser ? 'user' : 'guide'}">
       <div class="jt-who">${isUser ? '你' : '观 澜'}</div>
-      <div class="jt-bubble">${esc(t.text)}${src}</div>
+      <div class="jt-bubble">${esc(displayTalkText(t.text))}${src}</div>
     </div>`;
   }).join('');
   // 轮数少时从头看完整，别把第一句切掉半截；聊多了才滚到最新
   el.scrollTop = JSTATE.turns.length > 3 ? el.scrollHeight : 0;
 }
+
+$('jt-ask').addEventListener('change', async (e) => {
+  const r = await window.api.setTalkAsk(e.target.checked);
+  renderTalkPref(r.settings);
+  renderTalk(JSTATE.turns);   // 旧气泡里的问句尾巴立刻收起
+  talkMsg(r.settings.talkAsk
+    ? '从下一句起，回应末尾会带一句轻问。'
+    : '好了，从下一句起只接住、不追问。', 'ok');
+});
 
 /** 对话按天存：改日期、点开旧日记，都切到那天的对话 */
 async function loadTalk(date) {
@@ -1139,6 +1165,7 @@ async function loadJournal() {
   renderFacts(r.facts);
   renderJList(r.journals);
   renderBadge(r.ai);
+  renderTalkPref(r.settings);
   // 对话始终按当前编辑的那天取，别把历史日记的对话刷成今天的
   const talk = await window.api.counselHistory(JSTATE.talkDate);
   renderTalk(talk.turns);

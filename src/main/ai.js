@@ -178,17 +178,17 @@ async function callGLM(messages, maxTokens = 420) {
 }
 
 /** 多轮咨询：带对话历史与近期日记，输出过咨询师守卫 */
-async function counsel({ text = '', date = '', facts = {}, journals = [], history = [] } = {}) {
-  const r = await callGLM(counselCore.buildMessages({ text, date, facts, journals, history }));
+async function counsel({ text = '', date = '', facts = {}, journals = [], history = [], ask = false } = {}) {
+  const r = await callGLM(counselCore.buildMessages({ text, date, facts, journals, history, ask }));
   if (!r.ok) return r;
-  const clean = counselCore.sanitizeCounsel(r.raw);
+  const clean = counselCore.sanitizeCounsel(r.raw, { ask });
   if (!clean) return { ok: false, reason: '这句没过边界守卫' };
   return { ok: true, text: clean, source: 'ai' };
 }
 
 /** 兼容旧的「试一句」入口：单轮，走同一套咨询师口径 */
-async function encourage({ text = '', date = '', facts = {} } = {}) {
-  return counsel({ text, date, facts, journals: [], history: [] });
+async function encourage({ text = '', date = '', facts = {}, ask = false } = {}) {
+  return counsel({ text, date, facts, journals: [], history: [], ask });
 }
 
 module.exports = {

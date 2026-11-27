@@ -28,14 +28,21 @@ test('能认出不同处境，落到对应的回应', () => {
   assert.equal(counsel.detectTheme('随便写两句'), 'general');
 });
 
-test('本地回应：接住 + 分开 + 事实 + 落点 + 一个轻轻的提问', () => {
+test('本地回应默认只接住，不追问、不以问句收尾', () => {
   const r = counsel.localReply({ text: '最近有点慌，怕钱不够', facts: FACTS });
   assert.equal(r.source, 'local');
   assert.equal(r.theme, 'anxiety');
-  assert.ok(r.text.includes('可以想想：'), '要留一个可想可不想的提问');
+  assert.ok(!r.text.includes('可以想想'), '默认不附提问');
+  assert.ok(!/[？?]\s*$/.test(r.text), '不能以问句收尾');
   assert.ok(r.text.includes('这个月 2 笔进账'), '必须摆用户自己的事实');
   assert.ok(r.text.includes('力气'), '要看见钱换来的东西');
   assert.ok(r.text.length > 60 && r.text.length < 300);
+});
+
+test('打开开关后，本地回应仍会带一句轻轻的提问', () => {
+  const r = counsel.localReply({ text: '最近有点慌', facts: FACTS, ask: true });
+  assert.ok(r.text.includes('可以想想：'));
+  assert.ok(r.text.includes('这份慌'));
 });
 
 test('本地回应不踩任何禁用词（含消费评判与空泛鸡汤）', () => {
@@ -69,6 +76,7 @@ test('难过 + 一小笔饭钱：先接住，不评判消费，看见换来的�
   assert.ok(r.text.includes('力气'), '要看见这顿饭换来了什么');
   assert.deepEqual(hasBanned(r.text), []);
   assert.ok(!/别再|以后要|下次/.test(r.text), '不布置改变');
+  assert.ok(!/[？?]\s*$/.test(r.text), '也不该拿一句问话收尾');
 });
 
 test('系统提示词把咨询师边界写死', () => {
@@ -81,6 +89,15 @@ test('系统提示词把咨询师边界写死', () => {
   }
 });
 
+test('不追问时，提示词明确禁止提问与问句收尾', () => {
+  const p = counsel.buildSystemPrompt({ ask: false });
+  assert.ok(p.includes('不要提问'));
+  assert.ok(p.includes('不要以问句收尾'));
+  assert.ok(!p.includes('以「可以想想：」开头'));
+  const q = counsel.buildSystemPrompt({ ask: true });
+  assert.ok(q.includes('以「可以想想：」开头'));
+});
+
 test('清洗：空泛鸡汤、投资建议、诊断词一律驳回', () => {
   assert.equal(counsel.sanitizeCounsel('继续前行，一切都会慢慢明朗。'), null);
   assert.equal(counsel.sanitizeCounsel('建议你买点指数基金，收益率不错。'), null);
@@ -90,12 +107,51 @@ test('清洗：空泛鸡汤、投资建议、诊断词一律驳回', () => {
   assert.equal(counsel.sanitizeCounsel(null), null);
 });
 
-test('清洗：正常回应保留，markdown 去掉，超长截断', () => {
+test('清洗：打开开关时正常回应保留，markdown 去掉，超长截断', () => {
   const good = '这份慌我收到了。账上记着的是这个月 2 笔进账，和心里的感受不是一回事。今天不用做什么决定。\n\n可以想想：今天有什么是稳稳在手里的？';
-  const r = counsel.sanitizeCounsel(good);
+  const r = counsel.sanitizeCounsel(good, { ask: true });
   assert.ok(r && r.includes('可以想想：'));
   assert.ok(r.length <= 320);
   assert.equal(counsel.sanitizeCounsel('**这一页**我看到了。').includes('*'), false);
+});
+
+test('不追问时，模型擅自附上的提问会被剥掉', () => {
+  const raw = '这份慌我收到了。账上记着的是这个月 2 笔进账，和心里的感受不是一回事。今天不用做什么决定。\n\n可以想想：今天有什么是稳稳在手里的？';
+  const r = counsel.sanitizeCounsel(raw, { ask: false });
+  assert.ok(r);
+  assert.ok(!r.includes('可以想想'));
+  assert.ok(!/[？?]\s*$/.test(r));
+  assert.ok(r.includes('今天不用做什么决定'), '正文要留着，不能整句丢掉');
+});
+
+test('不追问时，以问句收尾的回应会被收住', () => {
+  const raw = '这份慌我收到了。账上记着的是这个月 2 笔进账。今天不用做什么决定？';
+  const r = counsel.sanitizeCounsel(raw, { ask: false });
+  assert.ok(r);
+  assert.ok(!/[？?]\s*$/.test(r));
+  assert.ok(r.endsWith('。'));
+});
+
+test('不追问时，旧对话里的提问尾巴不带进上下文', () => {
+  const messages = counsel.buildMessages({
+    text: '还是有点慌',
+    date: '2026-11-27',
+    facts: FACTS,
+    history: [
+      { role: 'guide', text: '这份慌我收到了。\n\n可以想想：今天有什么是稳稳在手里的？' },
+    ],
+    ask: false,
+  });
+  assert.ok(
+    !messages.filter((m) => m.role !== 'system').some((m) => m.content.includes('可以想想')),
+    '别让模型照着旧提问继续问',
+  );
+  assert.ok(!messages.some((m) => m.content.includes('你想说的是什么')), '示例句也不能是问句');
+
+  const withAsk = counsel.buildMessages({
+    text: '还是有点慌', facts: FACTS, history: [], ask: true,
+  });
+  assert.ok(withAsk.some((m) => m.content.includes('以「可以想想：」开头')));
 });
 
 test('多轮上下文带上账目事实、近期日记与对话历史', () => {

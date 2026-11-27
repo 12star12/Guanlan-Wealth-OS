@@ -9,6 +9,10 @@
  * 回应结构（本地与 AI 共用）：
  *   接住 → 把事实与感受分开 → 看见已经做到的 → 留一个很小、可不做的落点
  *
+ * 「末尾轻轻问一句」是可调开关，默认关闭：
+ *   关着时只接住、不追问、不以问句收尾；用户想抒发时自己会说。
+ *   打开时，本地与 AI 才会附一句「可以想想：…」。
+ *
  * 六条边界（AI 的 system prompt 与本地文案都受它约束）：
  *   1. 不给投资/理财建议，不推荐产品，不预测收益，不设金额目标
  *   2. 不做心理诊断，不用临床标签，不替代专业帮助
@@ -60,6 +64,27 @@ function factLine(facts = {}) {
   const brief = journal.factsBrief(facts);
   if (brief.lines.length) return brief.lines.join('；') + '。';
   return '这一页已经记下了。';
+}
+
+/**
+ * 剥掉回应末尾那句「可以想想：…」及其后面的一切。
+ * 用于：不追问模式下的模型输出清洗、旧对话历史进上下文前的清理。
+ */
+function stripAsk(text) {
+  return String(text == null ? '' : text)
+    .replace(/(?:^|\n+)[ \t]*可以想想[：:][\s\S]*$/, '')
+    .trimEnd();
+}
+
+/** 不追问时，若整段仍以问句收尾，截到上一句陈述句；截不出来就交回调用方回退 */
+function trimTrailingQuestion(text) {
+  const t = String(text == null ? '' : text).trimEnd();
+  if (!/[？?]\s*$/.test(t)) return t;
+  const cut = Math.max(
+    t.lastIndexOf('。'), t.lastIndexOf('！'), t.lastIndexOf('!'),
+    t.lastIndexOf('\n'),
+  );
+  return cut > 0 ? t.slice(0, cut + 1).trimEnd() : '';
 }
 
 /**
@@ -182,9 +207,10 @@ const SCRIPTS = {
 };
 
 /**
+ * @param {{text?:string, facts?:object, history?:array, ask?:boolean}} p
  * @returns {{text:string, theme:string, source:'local'}}
  */
-function localReply({ text = '', facts = {}, history = [] } = {}) {
+function localReply({ text = '', facts = {}, history = [], ask = false } = {}) {
   const theme = detectTheme(text);
   const set = SCRIPTS[theme] || SCRIPTS.general;
   // 按「观澜已经回过几句」轮换，别把用户说的话也算进去
@@ -192,16 +218,30 @@ function localReply({ text = '', facts = {}, history = [] } = {}) {
     .filter((t) => t && t.role === 'guide').length;
   const s = set[priorReplies % set.length];
 
-  const parts = [s.open, s.split, factLine(facts), s.land];
+  const parts = [s.open, s.split, factLine(facts), s.land].join('');
   return {
-    text: parts.join('') + '\n\n可以想想：' + s.ask,
+    text: ask ? parts + '\n\n可以想想：' + s.ask : parts,
     theme,
     source: 'local',
   };
 }
 
 /** 咨询师的系统提示词 —— 边界写死，不让模型自由发挥 */
-function buildSystemPrompt() {
+function buildSystemPrompt({ ask = false } = {}) {
+  const closing = ask
+    ? [
+      '最后留一个很小、可以不做的落点，再附一个轻轻的提问（以「可以想想：」开头）。',
+      '',
+      '最后的提问只落在「此刻的感受」或「已经发生的事」上；不提改进、方法、管理、规划、建议，不问「有没有什么办法」，也不给用户布置任何事。',
+      '格式：一段口语中文，120 到 200 字，不用引号、不用 markdown、不分点、不称呼用户、不署名；提问另起一行，以「可以想想：」开头。',
+    ]
+    : [
+      '最后留一个很小、可以不做的落点，然后就停住。',
+      '',
+      '不要提问，不要以问句收尾，不要写「可以想想」，不要邀请或催促用户再说点什么、再写点什么。用户想抒发时自己会说，这里只接住他刚才说的这一句。',
+      '格式：一段口语中文，120 到 200 字，不用引号、不用 markdown、不分点、不称呼用户、不署名；结尾用陈述句，整段不出现问号。',
+    ];
+
   return [
     '你是桌面记账应用「观澜」里的财务心理咨询师「观澜」。',
     '你的作用：陪用户把「钱」和「我」分开看，帮他更稳地面对自己的财务。',
@@ -219,16 +259,13 @@ function buildSystemPrompt() {
     '先接住此刻的感受，不用「但是」转折；',
     '再把「账上的事实」和「心里的感受」并排摆出来，点明它们不是一回事；',
     '然后指出用户已经做到的、钱已经换来的东西（只用给出的事实）；',
-    '最后留一个很小、可以不做的落点，再附一个轻轻的提问（以「可以想想：」开头）。',
-    '',
-    '最后的提问只落在「此刻的感受」或「已经发生的事」上；不提改进、方法、管理、规划、建议，不问「有没有什么办法」，也不给用户布置任何事。',
-    '格式：一段口语中文，120 到 200 字，不用引号、不用 markdown、不分点、不称呼用户、不署名；提问另起一行，以「可以想想：」开头。',
+    ...closing,
     `禁用词：${COUNSEL_BANNED.join('、')}。`,
   ].join('\n');
 }
 
 /** 把上下文打包给模型：账目事实 + 最近几篇日记 + 对话历史 + 当前这句 */
-function buildMessages({ text = '', date = '', facts = {}, journals = [], history = [] } = {}) {
+function buildMessages({ text = '', date = '', facts = {}, journals = [], history = [], ask = false } = {}) {
   const brief = journal.factsBrief(facts);
   const recent = (journals || [])
     .slice()
@@ -243,15 +280,22 @@ function buildMessages({ text = '', date = '', facts = {}, journals = [], histor
     recent ? `最近写过的：\n${recent}` : '最近还没有写过日记。',
   ].join('\n');
 
-  const messages = [{ role: 'system', content: buildSystemPrompt() }];
+  const messages = [{ role: 'system', content: buildSystemPrompt({ ask }) }];
   messages.push({ role: 'user', content: `【背景，不是用户此刻说的话】\n${ctx}` });
-  messages.push({ role: 'assistant', content: '好，这些事实我记着了。你想说的是什么？' });
+  // 这句示例也会带节奏：不追问时用陈述句，别诱导模型反问
+  messages.push({
+    role: 'assistant',
+    content: ask ? '好，这些事实我记着了。你想说的是什么？' : '好，这些事实我记着了。你说，我听着。',
+  });
 
-  // 只带最近 6 轮，避免无限膨胀；历史里 guide 的文案已经是合规的
+  // 只带最近 6 轮，避免无限膨胀；不追问时把旧回应里的提问尾巴剥掉，
+  // 否则模型会照着历史继续问，开关就白关了
   for (const t of (history || []).slice(-6)) {
+    let content = String(t.text || '').slice(0, 600);
+    if (!ask && t.role !== 'user') content = stripAsk(content);
     messages.push({
       role: t.role === 'user' ? 'user' : 'assistant',
-      content: String(t.text || '').slice(0, 600),
+      content,
     });
   }
   messages.push({ role: 'user', content: String(text).slice(0, 1500) });
@@ -261,8 +305,9 @@ function buildMessages({ text = '', date = '', facts = {}, journals = [], histor
 /**
  * 清洗模型输出：压成一段、去 markdown、限长、过扩充后的语气守卫。
  * 不合格返回 null —— 调用方必须回退到本地咨询师回应。
+ * ask=false 时额外剥掉模型擅自附上的提问，并收住问句结尾。
  */
-function sanitizeCounsel(raw) {
+function sanitizeCounsel(raw, { ask = false } = {}) {
   let s = String(raw == null ? '' : raw)
     .replace(/[*#>`_~]/g, '')
     .replace(/^["'「『\s]+|["'」』\s]+$/g, '')
@@ -272,13 +317,20 @@ function sanitizeCounsel(raw) {
 
   if (!s) return null;
   if (s.length > 320) s = s.slice(0, 320).trim();
+
+  if (ask) {
+    // 「可以想想：」单独起一段，模型常常把它塞在句子中间
+    s = s.replace(/\s*可以想想[：:]\s*/g, '\n\n可以想想：');
+  } else {
+    s = trimTrailingQuestion(stripAsk(s));
+  }
+  if (!s) return null;
+
   for (const w of COUNSEL_BANNED) {
     if (w && s.includes(w)) return null;
   }
   // 明显是「打鸡血」的收尾也拦掉
   if (/[!！]{2,}/.test(s)) return null;
-  // 「可以想想：」单独起一段，模型常常把它塞在句子中间
-  s = s.replace(/\s*可以想想[：:]\s*/g, '\n\n可以想想：');
   return s.trim();
 }
 
@@ -286,6 +338,8 @@ module.exports = {
   COUNSEL_BANNED,
   THEMES,
   detectTheme,
+  stripAsk,
+  trimTrailingQuestion,
   localReply,
   buildSystemPrompt,
   buildMessages,

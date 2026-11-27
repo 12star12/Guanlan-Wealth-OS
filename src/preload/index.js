@@ -41,6 +41,10 @@ contextBridge.exposeInMainWorld('api', {
   refineCounsel: (payload) => ipcRenderer.invoke('counsel:refine', payload || {}),
   clearCounsel: (date) => ipcRenderer.invoke('counsel:clear', { date }),
 
+  /* 偏好设置：不追问开关，默认关 */
+  getSettings: () => ipcRenderer.invoke('settings:get'),
+  setTalkAsk: (on) => ipcRenderer.invoke('settings:set-talk-ask', !!on),
+
   /* AI：status 只回「配了没」，Key 本身永远不回渲染进程 */
   aiStatus: () => ipcRenderer.invoke('ai:status'),
   aiSetKey: (key) => ipcRenderer.invoke('ai:set-key', key),

@@ -21,6 +21,7 @@ const EMPTY = () => ({
   transactions: [],
   journals: [],
   conversations: [],
+  settings: { talkAsk: false },
   meta: { demo: false },
 });
 
@@ -39,6 +40,7 @@ class Store {
         let dirty = ensureAccounts(this.data);
         if (ensureJournals(this.data)) dirty = true;
         if (ensureConversations(this.data)) dirty = true;
+        if (ensureSettings(this.data)) dirty = true;
         if (dirty) this.save();
       } else {
         this.data = EMPTY();
@@ -68,6 +70,21 @@ class Store {
   get transactions() { return this.data.transactions; }
   get journals() { return this.data.journals; }
   get conversations() { return this.data.conversations; }
+
+  /* ---------------- 偏好设置 ----------------
+     默认不追问：观澜只接住用户写下的，不反问、不布置。 */
+
+  getSettings() {
+    const s = this.data.settings;
+    return { talkAsk: !!(s && s.talkAsk) };
+  }
+
+  setTalkAsk(on) {
+    if (!this.data.settings || typeof this.data.settings !== 'object') this.data.settings = {};
+    this.data.settings.talkAsk = !!on;
+    this.save();
+    return this.getSettings();
+  }
 
   addTransaction(tx) {
     this.data.transactions.push(tx);
@@ -302,6 +319,19 @@ function ensureJournals(data) {
 function ensureConversations(data) {
   if (Array.isArray(data.conversations)) return false;
   data.conversations = [];
+  return true;
+}
+
+/** 老数据没有 settings 字段：补上，并默认「不追问」 */
+function ensureSettings(data) {
+  if (data.settings && typeof data.settings === 'object') {
+    if (typeof data.settings.talkAsk !== 'boolean') {
+      data.settings.talkAsk = false;
+      return true;
+    }
+    return false;
+  }
+  data.settings = { talkAsk: false };
   return true;
 }
 

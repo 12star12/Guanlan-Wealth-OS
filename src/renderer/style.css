@@ -810,6 +810,17 @@ p.nil{font-size:12.5px;color:var(--ink-3);letter-spacing:.06em}
 }
 .jt-badge.ai{border-color:rgba(178,58,46,.4);color:var(--red)}
 .jt-clear{font-size:11.5px}
+.jt-pref{
+  display:flex;align-items:center;gap:12px;flex-wrap:wrap;
+  margin:-4px 0 12px;padding-bottom:10px;
+  border-bottom:1px dashed rgba(100,121,79,.22);
+}
+.jt-switch{
+  display:inline-flex;align-items:center;gap:7px;
+  font-size:12px;color:var(--ink-2);cursor:pointer;user-select:none;
+}
+.jt-switch input{width:14px;height:14px;margin:0;accent-color:#64794f;cursor:pointer}
+.jt-pref-state{font-family:var(--mono);font-size:10px;letter-spacing:.08em;color:var(--green)}
 .jt-body{max-height:440px;overflow-y:auto;padding-right:4px}
 .jt-empty{padding:14px 2px;font-size:13px;color:var(--ink-3);line-height:1.9}
 .jt-turn{margin-bottom:14px}
