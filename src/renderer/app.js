@@ -379,12 +379,20 @@ async function loadDashboard() {
     $('quote').hidden = false;
   }
 
-  if (d.gainsLine) {
-    $('gains-line').hidden = false;
-    $('gains-text').textContent = d.gainsLine;
-  } else {
-    $('gains-line').hidden = true;
-  }
+  // 常驻的钱 ↔ 价值板：钱和收获并排，且永远都在（哪怕这个月只记了收入）
+  const v = d.value || { income: {}, expense: { gains: [] } };
+  const inc = v.income || {};
+  const exp = v.expense || {};
+
+  $('vb-days').textContent = `本月已记 ${d.daysRecorded} 天`;
+  $('vb-in-amt').textContent = '+ ¥' + money(inc.amount || 0);
+  $('vb-in-praise').textContent = inc.praise || '这个月还没有进账，记下一笔就有了。';
+  $('vb-out-amt').textContent = '− ¥' + money(exp.amount || 0);
+
+  const glist = (exp.gains || []).slice(0, 5);
+  $('vb-out-gains').innerHTML = glist.length
+    ? glist.map((g) => `<span class="vb-gain" data-label="${esc(g.label)}">${esc(g.label)} <i>¥${esc(money(g.amount))}</i></span>`).join('')
+    : '<span class="vb-none">这个月还没有花销，或者还没记。</span>';
 
   $('days-stamp').textContent = `本月已记 ${d.daysRecorded} 天`;
   $('ledger-sub').textContent = `本月 · 收入 ¥${money(d.inflow)}　支出 ¥${money(d.outflow)}`;
@@ -410,9 +418,13 @@ function renderRows(container, rows, opts = {}) {
 
     const plain = r.kind === 'transfer' || r.kind === 'opening' || r.kind === 'adjust';
     const sign = plain ? '' : (r.isIncome ? '+' : '−');
+    // 每一笔都标出「这笔钱是什么」：收入是肯定，支出是换来的收获
+    const gainText = r.gain
+      ? `<span class="gain-note ${r.isIncome ? 'in' : ''}">${r.isIncome ? '创收 · ' : '换来了 '}${esc(r.gain)}</span>`
+      : '';
     el.innerHTML = `
       <div class="d">${esc(r.day)}</div>
-      <div class="t">${esc(r.title)}</div>
+      <div class="t"><span class="t-main">${esc(r.title)}</span>${gainText}</div>
       <div class="tagcell"><span class="tag ${r.cls}">${esc(r.tag)}</span></div>
       <div class="a ${r.isIncome ? 'in' : 'out'}">${sign}${money(Math.abs(r.amount))}</div>
     `;
@@ -734,7 +746,11 @@ function renderReceipt(rec) {
   const hasTitle = !!rec.title;
   $('r-kicker').hidden = !hasTitle;
   $('r-title').hidden = !hasTitle;
-  if (hasTitle) $('r-title').textContent = rec.title;
+  if (hasTitle) {
+    // 支出是「换来了」，收入是「挣回来」—— 都给一个大字主语
+    $('r-kicker').textContent = rec.kicker || '换 来 了';
+    $('r-title').textContent = rec.title;
+  }
 
   $('r-body').innerHTML = rec.lines
     .map((l, i) => `<div class="r-l${i ? ' dim' : ''}">${esc(l)}</div>`)

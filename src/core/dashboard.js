@@ -3,6 +3,7 @@
 const ledger = require('./ledger');
 const { pickQuote } = require('./quotes');
 const gains = require('./gains');
+const { valueBoard } = require('./value');
 
 /**
  * 看板组装 —— 纯函数，不依赖 Electron
@@ -71,6 +72,7 @@ function rowOf(tx, accounts) {
   let amount = 0;
   let tag = '转账';
   let cls = 'life';
+  let gain = '';   // 这笔钱换来了什么（支出）/ 挣回来了（收入）
 
   for (const e of tx.entries) {
     const t = typeOf.get(e.accountId);
@@ -78,10 +80,15 @@ function rowOf(tx, accounts) {
       amount = -e.amount;
       tag = '收入';
       cls = 'earn';
+      gain = '能力换成了钱';
     } else if (t === 'expense') {
       amount = e.amount;
       tag = nameOf.get(e.accountId) || '支出';
       cls = e.accountId === 'growth' ? 'grow' : 'life';
+      gain = gains.gainOf(
+        accounts.find((a) => a.id === e.accountId),
+        tx.note,
+      ).label;
     }
   }
 
@@ -95,6 +102,7 @@ function rowOf(tx, accounts) {
     kind: tx.kind,
     amount,
     isIncome: tx.kind === 'income',
+    gain,
     demo: !!tx.demo,
   };
 }
@@ -128,6 +136,10 @@ function buildDashboard({ accounts, transactions, now = new Date() }) {
     debtRatio,
     gains: gainList,
     gainsLine: gainList.slice(0, 5).map((g) => g.label).join(' · '),
+    // 常驻的钱 ↔ 价值板：收入表扬 + 支出收获，金额与价值并排
+    value: valueBoard({
+      accounts, transactions, from, to, outflow: cf.outflow, gainList,
+    }),
     savingsRate,
     inflow: cf.inflow,
     outflow: cf.outflow,

@@ -93,6 +93,8 @@ function assess({ tx, accounts, transactions, now = new Date() }) {
   }
 
   /* ---------------- 收入 ---------------- */
+  // 收入要「有表扬」：大字是肯定，事实行负责可信度。
+  // 表扬只认次数和来源，不认金额 —— 5 块和 5 万得到的是同一句话。
   if (tx.kind === 'income') {
     const all = incomeItems(transactions, accounts);
     const mine = all.find((i) => i.txId === tx.id) || all[all.length - 1];
@@ -104,18 +106,22 @@ function assess({ tx, accounts, transactions, now = new Date() }) {
     const firstFromThisSource = !before.some((i) => i.sourceId === sourceId);
     const lastAt = before.length ? before[before.length - 1].at : null;
 
+    // 回执卡上的大字：主语是「你自己」，不是钱
+    const PRAISE = { kicker: '挣 回 来', title: '自己挣的' };
     const lines = [];
 
     if (count === 1) {
       lines.push('这是你记下的第一笔收入。');
       lines.push('从今天起，这件事有据可查。');
-      return { tone: 'income', badge: '第 1 次创收', amount: mine.amount, lines };
+      lines.push('第一笔就落袋，是你自己挣来的。');
+      return { tone: 'income', badge: '第 1 次创收', amount: mine.amount, lines, ...PRAISE };
     }
 
     if (firstFromThisSource) {
       lines.push(`这是「${sourceName}」这个来源的第一次。`);
       lines.push(`此前 ${before.length} 次都来自其他来源，现在多了一条路。`);
-      return { tone: 'income', badge: `第 ${count} 次创收`, amount: mine.amount, lines };
+      lines.push('这条来路上的第一笔，已经落袋。');
+      return { tone: 'income', badge: `第 ${count} 次创收`, amount: mine.amount, lines, ...PRAISE };
     }
 
     // 同一来源重复发生：说清节奏，这比「继续加油」有用
@@ -130,8 +136,12 @@ function assess({ tx, accounts, transactions, now = new Date() }) {
     if (gap !== null) facts.push(`距上次 ${gap} 天`);
     facts.push(`共 ${sourcesAll.size} 个来源`);
     lines.push(facts.join(' · ') + '。');
+    lines.push('又一次把本事换成了钱。');
 
-    return { tone: 'income', badge: `第 ${count} 次 · ${sourceName}`, amount: mine.amount, lines };
+    return {
+      tone: 'income', badge: `第 ${count} 次 · ${sourceName}`,
+      amount: mine.amount, lines, ...PRAISE,
+    };
   }
 
   /* ---------------- 支出 ---------------- */

@@ -178,8 +178,13 @@ main{
 }
 .row:hover{background:rgba(43,38,32,.022)}
 .row .d{font-family:var(--mono);font-size:10.5px;color:var(--ink-3);letter-spacing:.06em}
-.row .t{color:var(--ink-2);letter-spacing:.04em;overflow:hidden;
-  text-overflow:ellipsis;white-space:nowrap}
+.row .t{display:flex;flex-direction:column;gap:3px;min-width:0;color:var(--ink-2);letter-spacing:.04em}
+.row .t .t-main{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row .gain-note{
+  font-size:10.5px;letter-spacing:.1em;color:var(--ink-3);
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+.row .gain-note.in{color:var(--green)}
 .row .tagcell{text-align:left}
 .row .tag{
   font-size:9.5px;letter-spacing:.16em;padding:2px 7px;border-radius:1px;
@@ -556,19 +561,56 @@ p.nil{font-size:12.5px;color:var(--ink-3);letter-spacing:.06em}
   .gain{break-inside:avoid}
 }
 
-/* 首页那一行：这个月的钱换来了什么 */
-.gains-line{
-  display:flex;align-items:baseline;gap:16px;
-  margin:-6px 0 26px;padding:11px 0 11px 14px;
-  border-left:2px solid rgba(100,121,79,.55);
-  background:linear-gradient(to right,rgba(100,121,79,.045),transparent 78%);
+/* 首页常驻的钱 ↔ 价值板 —— 钱和它换来的东西并排，任何时候都在 */
+.value-board{
+  margin:-4px 0 26px;
+  border:1px solid rgba(43,38,32,.16);
+  background:linear-gradient(145deg,rgba(255,252,244,.72),rgba(239,232,216,.34));
 }
-.gains-line .k{
-  flex:none;font-family:var(--mono);font-size:9.5px;
-  letter-spacing:.22em;color:var(--ink-3);
+.vb-head{
+  display:flex;justify-content:space-between;align-items:baseline;
+  padding:11px 18px;border-bottom:1px solid rgba(43,38,32,.11);
+  font-size:10.5px;letter-spacing:.24em;color:var(--ink-2);
 }
-.gains-line .v{
-  font-size:14.5px;letter-spacing:.22em;color:var(--ink-2);
+.vb-hint{
+  font-family:var(--mono);font-size:10px;letter-spacing:.08em;color:var(--ink-3);
+}
+.vb-grid{display:grid;grid-template-columns:1fr 1fr}
+.vb-col{padding:18px 20px 19px;min-width:0}
+.vb-col + .vb-col{border-left:1px solid rgba(43,38,32,.11)}
+.vb-k{
+  font-size:10.5px;letter-spacing:.24em;color:var(--ink-3);margin-bottom:9px;
+}
+.vb-amt{
+  font-family:var(--mono);font-size:27px;line-height:1.1;
+  letter-spacing:-.01em;color:var(--ink);white-space:nowrap;
+}
+.vb-in .vb-amt{color:var(--green)}
+.vb-out .vb-amt{color:var(--red)}
+.vb-sub{
+  margin-top:11px;font-size:12.5px;line-height:1.75;color:var(--ink-2);
+  letter-spacing:.04em;
+}
+.vb-in .vb-sub{color:var(--green)}
+.vb-gain{
+  display:inline-flex;align-items:baseline;gap:6px;
+  margin:0 10px 4px 0;padding:2px 8px;
+  border-left:2px solid rgba(140,132,119,.6);
+  background:rgba(140,132,119,.07);
+  font-size:11.5px;letter-spacing:.08em;color:var(--ink);white-space:nowrap;
+}
+.vb-gain i{font-family:var(--mono);font-size:10.5px;font-style:normal;color:var(--ink-3)}
+/* 颜色跟「收获」绑定，跟排序无关（沿用财报约定） */
+.vb-gain[data-label="能力"]{border-left-color:rgba(100,121,79,.85);background:rgba(100,121,79,.09)}
+.vb-gain[data-label="安身"]{border-left-color:rgba(146,132,104,.8);background:rgba(146,132,104,.09)}
+.vb-gain[data-label="力气"]{border-left-color:rgba(185,146,74,.85);background:rgba(185,146,74,.10)}
+.vb-gain[data-label="心情"]{border-left-color:rgba(178,58,46,.62);background:rgba(178,58,46,.07)}
+.vb-gain[data-label="抵达"]{border-left-color:rgba(92,118,148,.7);background:rgba(92,118,148,.09)}
+.vb-none{font-size:12px;color:var(--ink-3)}
+
+@media (max-width:760px){
+  .vb-grid{grid-template-columns:1fr}
+  .vb-col + .vb-col{border-left:none;border-top:1px solid rgba(43,38,32,.11)}
 }
 
 /* ============================================================

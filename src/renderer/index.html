@@ -70,9 +70,24 @@
         </div>
       </div>
 
-      <div class="gains-line" id="gains-line" hidden>
-        <span class="k">本 月 换 来 了</span>
-        <span class="v" id="gains-text"></span>
+      <!-- 常驻的钱 ↔ 价值板：任何时候打开都能看见「钱」和「它换来的东西」 -->
+      <div class="value-board" id="value-board">
+        <div class="vb-head">
+          <span>这 个 月 的 钱，和 它 换 来 的</span>
+          <span class="vb-hint" id="vb-days"></span>
+        </div>
+        <div class="vb-grid">
+          <div class="vb-col vb-in">
+            <div class="vb-k">挣 回</div>
+            <div class="vb-amt" id="vb-in-amt">—</div>
+            <div class="vb-sub" id="vb-in-praise"></div>
+          </div>
+          <div class="vb-col vb-out">
+            <div class="vb-k">花 出</div>
+            <div class="vb-amt" id="vb-out-amt">—</div>
+            <div class="vb-sub" id="vb-out-gains"></div>
+          </div>
+        </div>
       </div>
 
       <div class="quote" id="quote" hidden>
