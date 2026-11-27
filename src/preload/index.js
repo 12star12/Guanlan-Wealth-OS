@@ -30,6 +30,17 @@ contextBridge.exposeInMainWorld('api', {
 
   clearDemo: () => ipcRenderer.invoke('demo:clear'),
 
+  /* 财富日记 */
+  listJournals: () => ipcRenderer.invoke('journal:list'),
+  saveJournal: (payload) => ipcRenderer.invoke('journal:save', payload),
+  deleteJournal: (id) => ipcRenderer.invoke('journal:delete', id),
+
+  /* AI 鼓励：status 只回「配了没」，Key 本身永远不回渲染进程 */
+  aiStatus: () => ipcRenderer.invoke('ai:status'),
+  aiSetKey: (key) => ipcRenderer.invoke('ai:set-key', key),
+  aiClearKey: () => ipcRenderer.invoke('ai:clear-key'),
+  aiEncourage: (payload) => ipcRenderer.invoke('ai:encourage', payload),
+
   /** 主进程通知数据变化 */
   onDataChanged: (cb) => ipcRenderer.on('data:changed', () => cb()),
 });

@@ -19,6 +19,7 @@ const EMPTY = () => ({
   createdAt: new Date().toISOString(),
   accounts: [],
   transactions: [],
+  journals: [],
   meta: { demo: false },
 });
 
@@ -33,8 +34,10 @@ class Store {
       if (fs.existsSync(this.filePath)) {
         const raw = fs.readFileSync(this.filePath, 'utf8');
         this.data = JSON.parse(raw);
-        // 老数据补上「资产调整」账户，补了就落盘，别每次开机重补一遍
-        if (ensureAccounts(this.data)) this.save();
+        // 老数据补齐：资产调整账户 + 日记字段，补了就落盘，别每次开机重补
+        let dirty = ensureAccounts(this.data);
+        if (ensureJournals(this.data)) dirty = true;
+        if (dirty) this.save();
       } else {
         this.data = EMPTY();
         this.data.accounts = defaultAccounts();
@@ -61,6 +64,7 @@ class Store {
 
   get accounts() { return this.data.accounts; }
   get transactions() { return this.data.transactions; }
+  get journals() { return this.data.journals; }
 
   addTransaction(tx) {
     this.data.transactions.push(tx);
@@ -78,11 +82,51 @@ class Store {
     return false;
   }
 
-  /** 清空示例数据，但保留真实数据 */
+  /** 清空示例数据，但保留真实数据（日记永远不动） */
   clearDemo() {
     this.data.transactions = this.data.transactions.filter(t => !t.demo);
     this.data.meta.demo = false;
     this.save();
+  }
+
+  /* ---------------- 财富日记 ----------------
+     日记不是交易，不进账目；一天一篇，同一天再写就是改。 */
+
+  listJournals() {
+    return [...(this.data.journals || [])].sort((a, b) => (
+      b.date.localeCompare(a.date) || String(b.updatedAt || '').localeCompare(String(a.updatedAt || ''))
+    ));
+  }
+
+  /** @returns 存下来的那篇日记 */
+  saveJournal({ date, text, encouragement }) {
+    const cur = (this.data.journals || []).find((j) => j.date === date);
+    if (cur) {
+      cur.text = text;
+      cur.encouragement = encouragement || cur.encouragement || null;
+      cur.updatedAt = now();
+      this.save();
+      return cur;
+    }
+    const j = {
+      id: 'j' + Date.now().toString(36) + Math.floor(Math.random() * 1e4).toString(36),
+      date,
+      text,
+      encouragement: encouragement || null,
+      createdAt: now(),
+      updatedAt: now(),
+    };
+    this.data.journals.push(j);
+    this.save();
+    return j;
+  }
+
+  deleteJournal(id) {
+    const i = (this.data.journals || []).findIndex((j) => j.id === id);
+    if (i < 0) return false;
+    this.data.journals.splice(i, 1);
+    this.save();
+    return true;
   }
 
   /* ---------------- 账户 ---------------- */
@@ -190,6 +234,13 @@ function ensureAccounts(data) {
     archived: false,
     createdAt: now(),
   });
+  return true;
+}
+
+/** 老数据没有 journals 字段，补齐但不覆盖已有内容 */
+function ensureJournals(data) {
+  if (Array.isArray(data.journals)) return false;
+  data.journals = [];
   return true;
 }
 

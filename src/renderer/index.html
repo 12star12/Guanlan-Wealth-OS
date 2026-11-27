@@ -25,11 +25,12 @@
       <a data-view="add"><span class="dot"></span>记一笔</a>
       <a data-view="list"><span class="dot"></span>流水</a>
       <a data-view="report"><span class="dot"></span>财报</a>
+      <a data-view="journal"><span class="dot"></span>日记</a>
     </nav>
 
     <div class="side-foot">
       <div class="seal" id="seal">丙午年拾月</div>
-      <div class="ver" id="ver">v0.4</div>
+      <div class="ver" id="ver">v0.5</div>
     </div>
   </aside>
 
@@ -272,6 +273,67 @@
         </div>
       </div>
       <div id="report-body"></div>
+    </section>
+
+    <!-- 财富日记 -->
+    <section id="view-journal" hidden>
+      <div class="head">
+        <div>
+          <h1>财富日记</h1>
+          <div class="sub">今天，钱和你都发生了什么</div>
+        </div>
+        <div class="date" id="j-today"></div>
+      </div>
+
+      <!-- 写作提示：把本月已经发生的事实摆在眼前，目光落在收获上 -->
+      <div class="j-facts" id="j-facts"></div>
+
+      <div class="j-editor">
+        <div class="j-editor-top">
+          <label>日期</label>
+          <input type="date" id="j-date" class="j-date">
+          <span class="j-count" id="j-count">0 字</span>
+        </div>
+        <textarea id="j-text" class="j-text"
+          placeholder="今天挣了什么、换了什么、心里怎么想，都可以写。&#10;不必写成总结，一句也算。"></textarea>
+        <div class="j-actions">
+          <button class="btn" id="btn-j-save">存 下</button>
+          <button class="link j-new" id="btn-j-new" hidden>另写一天</button>
+          <span class="msg" id="j-msg"></span>
+        </div>
+      </div>
+
+      <!-- 鼓励：先给本地那句，AI 回来后再换，来源标出来 -->
+      <div class="j-bless" id="j-bless" hidden>
+        <div class="jb-k" id="jb-src">写 给 你</div>
+        <div class="jb-t" id="jb-text"></div>
+      </div>
+
+      <!-- AI 入口放在鼓励旁边，日记写多了也不会被推到看不见的地方 -->
+      <div class="j-ai">
+        <button class="link" id="btn-ai-toggle">▸ 接一句 AI 鼓励（可选）</button>
+        <div class="j-ai-form" id="j-ai-form" hidden>
+          <p class="j-ai-note">
+            没配 Key 也能用：观澜会先按你的账目事实写一句鼓励。
+            想让 AI 换种说法，填一个智谱 GLM-4-Flash 的 Key（该模型免费）。
+            Key 只存在这台电脑，界面不会把它读回来。
+          </p>
+          <div class="j-ai-row">
+            <input type="password" id="j-ai-key" class="j-input" placeholder="粘贴 API Key" autocomplete="off">
+            <button class="btn-sm" id="btn-ai-save">保 存</button>
+            <button class="btn-sm ghost" id="btn-ai-test">试一句</button>
+            <button class="btn-sm ghost" id="btn-ai-clear">清 除</button>
+          </div>
+          <div class="j-ai-status" id="j-ai-status"></div>
+        </div>
+      </div>
+
+      <div class="sec-title">
+        <h2>以 前 写 的</h2>
+        <div class="line"></div>
+        <div class="stamp" id="j-count-stamp"></div>
+      </div>
+      <div class="j-list" id="j-list"></div>
     </section>
 
   </main>

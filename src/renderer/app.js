@@ -81,6 +81,7 @@ const views = {
   add: $('view-add'),
   list: $('view-list'),
   report: $('view-report'),
+  journal: $('view-journal'),
 };
 
 function show(view) {
@@ -91,6 +92,7 @@ function show(view) {
   if (view === 'list') loadList();
   if (view === 'add') setTimeout(() => $('nl-input').focus(), 30);
   if (view === 'report') loadReport();
+  if (view === 'journal') loadJournal();
 }
 
 navLinks.forEach((a) => a.addEventListener('click', () => show(a.dataset.view)));
@@ -987,6 +989,186 @@ function renderReport(r) {
 
   </div>`;
 }
+
+/* ---------------- 财富日记 ---------------- */
+
+let JSTATE = { journals: [], facts: {}, today: dateStr(), ai: {}, editingDate: null };
+
+function jMsg(text, kind) {
+  const el = $('j-msg');
+  el.textContent = text || '';
+  el.className = 'msg' + (kind ? ' ' + kind : '');
+}
+
+function showBless(enc) {
+  const box = $('j-bless');
+  if (!enc || !enc.text) { box.hidden = true; return; }
+  box.hidden = false;
+  $('jb-src').textContent = enc.source === 'ai' ? 'A I  写 给 你' : '观 澜  写 给 你';
+  $('jb-text').textContent = enc.text;
+}
+
+/** 本月事实当写作提示 —— 说法由主进程给，界面不另算一套 */
+function renderFacts(facts = {}) {
+  const lines = facts.briefLines || [];
+  $('j-facts').innerHTML = '<div class="jf-k">这 个 月 已 经 发 生 的</div>'
+    + (lines.length
+      ? `<div class="jf-lines">${lines.map((s) => `<span>${esc(s)}</span>`).join('')}</div>`
+      : '<div class="jf-empty">这个月还没有记下账目，先写今天这一页就好。</div>');
+}
+
+function renderJList(list) {
+  const el = $('j-list');
+  $('j-count-stamp').textContent = list.length ? `共 ${list.length} 篇` : '—';
+  if (!list.length) {
+    el.innerHTML = '<div class="j-empty">还没有写过。今天写第一页吧。</div>';
+    return;
+  }
+
+  el.innerHTML = list.map((it) => `
+    <div class="j-item" data-id="${esc(it.id)}">
+      <div class="ji-head">
+        <span class="ji-date">${esc(it.date.replace(/-/g, ' · '))}</span>
+        <div class="ji-tools">
+          <button type="button" data-act="edit">改</button>
+          <button type="button" data-act="del">删</button>
+        </div>
+      </div>
+      <div class="ji-text">${esc(it.text)}</div>
+      ${it.encouragement ? `<div class="ji-bless"><span class="ji-src">${it.encouragement.source === 'ai' ? 'AI' : '观澜'}</span>${esc(it.encouragement.text)}</div>` : ''}
+    </div>`).join('');
+
+  el.querySelectorAll('[data-act]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const id = btn.closest('.j-item').dataset.id;
+      const item = list.find((x) => x.id === id);
+      if (btn.dataset.act === 'edit') { editJournal(item); return; }
+      if (!confirm('删掉这一篇？\n\n日记删了就找不回来了。')) return;
+      await window.api.deleteJournal(id);
+      await loadJournal();
+    });
+  });
+}
+
+function editJournal(item) {
+  $('j-date').value = item.date;
+  $('j-text').value = item.text;
+  $('j-count').textContent = `${item.text.length} 字`;
+  JSTATE.editingDate = item.date;
+  $('btn-j-new').hidden = false;
+  showBless(item.encouragement);
+  jMsg('');
+  $('j-text').focus();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function aiStatusLine(state, msg, kind) {
+  const el = $('j-ai-status');
+  el.className = 'j-ai-status' + (kind ? ' ' + kind : '');
+  el.textContent = msg || (state.configured
+    ? `已配置 ${state.model}${state.encrypted ? '（系统加密保存）' : '（明文保存在本机）'}。写日记时会多一句。`
+    : '还没配置 —— 现在用的是按账目事实写的本地鼓励，照常可用。');
+}
+
+async function loadJournal() {
+  const r = await window.api.listJournals();
+  JSTATE.journals = r.journals;
+  JSTATE.facts = r.facts;
+  JSTATE.today = r.today;
+  JSTATE.ai = r.ai;
+
+  $('j-today').textContent = clockCN();
+  if (!JSTATE.editingDate && !$('j-date').value) $('j-date').value = r.today;
+  renderFacts(r.facts);
+  renderJList(r.journals);
+  aiStatusLine(r.ai);
+}
+
+/** AI 那句是锦上添花：本地鼓励已经落盘并显示了，失败就安静地保持原样 */
+async function askAI(saved, date, text) {
+  const r = await window.api.aiEncourage({ date, text });
+  if (!r.ok) return;
+
+  // 用户可能在这几秒里改了正文或换了日期，别把新写的内容覆盖掉
+  if ($('j-text').value !== text || $('j-date').value !== date) return;
+
+  const updated = await window.api.saveJournal({
+    date,
+    text,
+    encouragement: { source: 'ai', text: r.text },
+  });
+  if (!updated.ok) return;
+  showBless(updated.journal.encouragement);
+  await loadJournal();
+}
+
+async function saveJournal() {
+  const date = $('j-date').value;
+  const text = $('j-text').value;
+  jMsg('');
+  const r = await window.api.saveJournal({ date, text });
+  if (!r.ok) { jMsg(r.reason, 'err'); return; }
+
+  JSTATE.editingDate = date;
+  showBless(r.journal.encouragement);
+  jMsg('存下了', 'ok');
+  $('btn-j-new').hidden = false;
+  await loadJournal();
+
+  if (JSTATE.ai && JSTATE.ai.configured) askAI(r.journal, date, text);
+}
+
+$('btn-j-save').addEventListener('click', saveJournal);
+
+$('j-text').addEventListener('input', () => {
+  $('j-count').textContent = `${$('j-text').value.length} 字`;
+});
+
+$('btn-j-new').addEventListener('click', () => {
+  $('j-date').value = JSTATE.today;
+  $('j-text').value = '';
+  $('j-count').textContent = '0 字';
+  JSTATE.editingDate = null;
+  $('btn-j-new').hidden = true;
+  $('j-bless').hidden = true;
+  jMsg('');
+  $('j-text').focus();
+});
+
+/* ---------- 可选 AI 设置 ---------- */
+
+$('btn-ai-toggle').addEventListener('click', () => {
+  $('j-ai-form').hidden = !$('j-ai-form').hidden;
+});
+
+$('btn-ai-save').addEventListener('click', async () => {
+  const key = $('j-ai-key').value.trim();
+  if (!key) { aiStatusLine(JSTATE.ai, '先粘贴一个 Key。', 'err'); return; }
+  const r = await window.api.aiSetKey(key);
+  if (!r.ok) { aiStatusLine(JSTATE.ai, r.reason, 'err'); return; }
+  $('j-ai-key').value = '';
+  JSTATE.ai = r;
+  aiStatusLine(r, '存好了。下次写日记会多一句 AI 的鼓励。', 'ok');
+});
+
+$('btn-ai-clear').addEventListener('click', async () => {
+  const r = await window.api.aiClearKey();
+  JSTATE.ai = r;
+  $('j-ai-key').value = '';
+  aiStatusLine(r, '清掉了，回到本地鼓励。', 'ok');
+});
+
+$('btn-ai-test').addEventListener('click', async () => {
+  const text = $('j-text').value.trim() || '今天把账理清了。';
+  aiStatusLine(JSTATE.ai, '正在问一句…');
+  const r = await window.api.aiEncourage({ date: $('j-date').value || JSTATE.today, text });
+  if (r.ok) {
+    showBless({ text: r.text, source: 'ai' });
+    aiStatusLine(JSTATE.ai, '来了，写在上面。', 'ok');
+  } else {
+    aiStatusLine(JSTATE.ai, `没接上（${r.reason}），本地那句照常可用。`, 'err');
+  }
+});
 
 /* ---------------- 清空示例 ---------------- */
 

@@ -11,6 +11,8 @@ const { buildDashboard, rowOf, sortDesc } = require('../core/dashboard');
 const report = require('../core/report');
 const feedback = require('../core/feedback');
 const assets = require('../core/assets');
+const journal = require('../core/journal');
+const ai = require('./ai');
 
 let store = null;
 let win = null;
@@ -133,6 +135,7 @@ app.whenReady().then(() => {
   const file = path.join(app.getPath('userData'), 'guanlan.json');
   store = new Store(file);
   store.load();
+  ai.init(app.getPath('userData'));
 
   if (store.transactions.length === 0) seedDemo(store);
 
@@ -399,6 +402,103 @@ ipcMain.handle('account:set-balance', (_e, payload = {}) => {
   }
 
   return { ok: true, changed: !!plan.tx, view: assetsView() };
+});
+
+/* ============================================================
+   财富日记 + 可选 AI 鼓励
+   ============================================================ */
+
+/**
+ * 给日记用的「本月事实」—— 复用首页价值板，不在日记里另算一套账。
+ * 鼓励只拿笔数、来源数、收获标签和连续天数，不拿金额。
+ */
+function factsFor(date, pretend = false) {
+  const d = buildDashboard({ accounts: store.accounts, transactions: store.transactions });
+  const v = d.value || {};
+  const today = localISO(new Date()).slice(0, 10);
+  // pretend：正在写这一篇时把它算进连续天数；只做提示/生成句子时不假装已写
+  const withToday = store.journals.some((j) => j.date === date) || !pretend
+    ? store.journals
+    : [...store.journals, { date }];
+
+  const base = {
+    month: String(date || today).slice(0, 7),
+    incomeCount: (v.income && v.income.count) || 0,
+    incomeSources: (v.income && v.income.sources) || 0,
+    gains: ((v.expense && v.expense.gains) || []).map((g) => g.label),
+    journalDays: journal.streak(withToday, today),
+  };
+  // 事实的说法只有一份：界面提示、本地鼓励、AI 提示词共用
+  const brief = journal.factsBrief(base);
+  return { ...base, briefLines: brief.lines, briefText: brief.text };
+}
+
+ipcMain.handle('journal:list', () => {
+  const today = localISO(new Date()).slice(0, 10);
+  return {
+    ok: true,
+    journals: store.listJournals(),
+    facts: factsFor(today, false),
+    today,
+    ai: ai.status(),
+  };
+});
+
+/**
+ * 保存（一天一篇，同一天再写就是改）。
+ * 本地鼓励先落盘 —— 用户立刻看得到；AI 那句是回来后再覆盖鼓励字段，
+ * text 不变、日期不变，所以还是同一篇。
+ */
+ipcMain.handle('journal:save', (_e, p = {}) => {
+  const check = journal.validateJournal(p);
+  if (!check.ok) return { ok: false, reason: check.reason };
+
+  const facts = factsFor(check.date, true);
+  let encouragement = null;
+
+  if (p.encouragement && p.encouragement.source === 'ai') {
+    const clean = journal.sanitizeAI(p.encouragement.text);
+    if (clean) {
+      encouragement = { text: clean, source: 'ai', at: localISO(new Date()) };
+    }
+  }
+
+  if (!encouragement) {
+    const local = journal.localEncouragement({
+      text: check.text,
+      facts,
+      journals: store.journals,
+      today: localISO(new Date()).slice(0, 10),
+    });
+    encouragement = { text: local, source: 'local', at: localISO(new Date()) };
+  }
+
+  const saved = store.saveJournal({
+    date: check.date,
+    text: check.text,
+    encouragement,
+  });
+
+  return { ok: true, journal: saved, facts };
+});
+
+ipcMain.handle('journal:delete', (_e, id) => ({ ok: store.deleteJournal(id) }));
+
+/* ---------- AI（Key 只进不出） ---------- */
+
+ipcMain.handle('ai:status', () => ai.status());
+
+ipcMain.handle('ai:set-key', (_e, key) => ai.setKey(key));
+
+ipcMain.handle('ai:clear-key', () => ai.clearKey());
+
+ipcMain.handle('ai:encourage', async (_e, p = {}) => {
+  const r = await ai.encourage({
+    text: p.text || '',
+    date: p.date || localISO(new Date()).slice(0, 10),
+    facts: factsFor(p.date || localISO(new Date()).slice(0, 10)),
+  });
+  return r;
 });
 
 /* ============================================================

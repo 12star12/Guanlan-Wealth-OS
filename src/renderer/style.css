@@ -746,3 +746,107 @@ p.nil{font-size:12.5px;color:var(--ink-3);letter-spacing:.06em}
   margin-top:14px;font-family:var(--mono);font-size:9px;
   letter-spacing:.16em;color:rgba(242,234,216,.32);
 }
+
+/* ============ 财富日记 ============ */
+
+/* 写作提示：把本月已经发生的事实摆在眼前 */
+.j-facts{
+  margin:0 0 22px;padding:14px 18px;
+  border-left:2px solid rgba(100,121,79,.5);
+  background:linear-gradient(to right,rgba(100,121,79,.06),transparent 85%);
+}
+.jf-k{
+  font-family:var(--mono);font-size:9.5px;letter-spacing:.22em;
+  color:var(--ink-3);margin-bottom:9px;
+}
+.jf-lines{
+  display:flex;flex-wrap:wrap;gap:7px 20px;
+  font-size:13.5px;letter-spacing:.04em;color:var(--ink-2);line-height:1.9;
+}
+.jf-empty{font-size:13px;color:var(--ink-3)}
+
+.j-editor{
+  padding:18px 20px 20px;border-radius:2px;
+  border:1px solid rgba(43,38,32,.14);background:var(--paper-2);
+}
+.j-editor-top{display:flex;align-items:center;gap:14px;margin-bottom:12px}
+.j-editor-top label{
+  font-family:var(--mono);font-size:10px;letter-spacing:.2em;color:var(--ink-3);
+}
+.j-date{
+  font-family:var(--mono);font-size:12px;color:var(--ink);
+  background:transparent;border:none;border-bottom:1px dashed rgba(43,38,32,.3);
+  padding:4px 2px;outline:none;
+}
+.j-date:focus{border-bottom-color:var(--red)}
+.j-count{margin-left:auto;font-family:var(--mono);font-size:10px;color:var(--ink-3)}
+.j-text{
+  width:100%;min-height:180px;resize:vertical;
+  font-family:var(--serif);font-size:16px;line-height:2;letter-spacing:.04em;
+  color:var(--ink);background:transparent;
+  border:none;border-bottom:1px solid rgba(43,38,32,.18);
+  padding:6px 2px 14px;outline:none;
+}
+.j-text::placeholder{color:rgba(43,38,32,.3);font-size:14px}
+.j-text:focus{border-bottom-color:var(--red)}
+.j-actions{display:flex;align-items:center;gap:14px;margin-top:14px}
+.j-actions .btn,.j-actions .msg{margin-top:0}
+.j-actions .msg{margin-left:auto}
+.j-new{font-size:12px}
+
+/* 鼓励：一句，不喧哗 */
+.j-bless{
+  margin:22px 0 30px;padding:20px 24px;border-radius:2px;
+  border:1px solid rgba(178,58,46,.25);background:rgba(178,58,46,.035);
+}
+.jb-k{
+  font-family:var(--mono);font-size:9.5px;letter-spacing:.26em;
+  color:var(--red);margin-bottom:10px;
+}
+.jb-t{font-size:16px;line-height:2;letter-spacing:.08em;color:var(--ink)}
+
+.j-list{border-top:1px solid rgba(43,38,32,.10)}
+.j-item{padding:20px 2px 18px;border-bottom:1px solid rgba(43,38,32,.10)}
+.ji-head{display:flex;align-items:baseline;gap:14px;margin-bottom:10px}
+.ji-date{font-family:var(--mono);font-size:11px;letter-spacing:.14em;color:var(--red)}
+.ji-tools{margin-left:auto;display:flex;gap:14px}
+.ji-tools button{
+  font-family:var(--serif);font-size:11.5px;letter-spacing:.08em;
+  color:var(--ink-3);background:none;border:none;padding:0;
+}
+.ji-tools button:hover{color:var(--red)}
+.ji-text{
+  white-space:pre-wrap;font-size:14.5px;line-height:2;
+  letter-spacing:.04em;color:var(--ink-2);
+}
+.ji-bless{
+  margin-top:12px;padding-left:12px;
+  border-left:2px solid rgba(100,121,79,.4);
+  font-size:12.5px;line-height:1.9;color:var(--green);
+}
+.ji-src{
+  font-family:var(--mono);font-size:9px;letter-spacing:.14em;
+  color:var(--ink-3);margin-right:8px;
+}
+.j-empty{padding:24px 2px;font-size:13px;color:var(--ink-3)}
+
+/* AI：可选的、收起来的设置 */
+.j-ai{margin:0 0 30px;padding-top:14px;border-top:1px dashed rgba(43,38,32,.18)}
+.j-ai > .link{font-size:12.5px}
+.j-ai-form{margin-top:14px;padding:16px 18px;background:var(--paper-2);border-radius:2px}
+.j-ai-note{font-size:12.5px;line-height:1.9;color:var(--ink-2);margin-bottom:14px}
+.j-ai-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.j-input{
+  flex:1;min-width:220px;font-family:var(--mono);font-size:12px;
+  padding:8px 10px;color:var(--ink);background:var(--paper);
+  border:1px solid rgba(43,38,32,.18);border-radius:2px;outline:none;
+}
+.j-input:focus{border-color:var(--red)}
+.btn-sm.ghost{
+  background:transparent;color:var(--ink-2);
+  border:1px solid rgba(43,38,32,.22);
+}
+.btn-sm.ghost:hover{background:rgba(43,38,32,.06);color:var(--ink)}
+.j-ai-status{margin-top:12px;font-size:12px;min-height:18px;color:var(--ink-3)}
+.j-ai-status.err{color:var(--red)}
+.j-ai-status.ok{color:var(--green)}
