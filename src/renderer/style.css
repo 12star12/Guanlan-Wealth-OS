@@ -866,10 +866,22 @@ p.nil{font-size:12.5px;color:var(--ink-3);letter-spacing:.06em}
   letter-spacing:.04em;color:var(--ink-2);
 }
 .ji-bless{
-  margin-top:12px;padding-left:12px;
-  border-left:2px solid rgba(100,121,79,.4);
-  font-size:12.5px;line-height:1.9;color:var(--green);
+  display:block;width:100%;margin-top:12px;padding:0 0 0 12px;
+  border:none;border-left:2px solid rgba(100,121,79,.4);
+  background:none;text-align:left;cursor:pointer;
+  font-family:inherit;font-size:12.5px;line-height:1.9;color:var(--green);
 }
+.ji-bless:hover{color:var(--green);border-left-color:var(--green)}
+.ji-bless-text{display:inline}
+.ji-bless-full{display:none;white-space:pre-wrap;margin-top:4px}
+.ji-bless[data-open="1"] .ji-bless-text{display:none}
+.ji-bless[data-open="1"] .ji-bless-full{display:block}
+.ji-more{
+  display:inline-block;margin-left:10px;font-family:var(--serif);
+  font-size:11px;letter-spacing:.08em;color:var(--ink-3);
+  border-bottom:1px dashed rgba(43,38,32,.3);cursor:pointer;
+}
+.ji-bless:hover .ji-more{color:var(--red);border-bottom-color:var(--red)}
 .ji-src{
   font-family:var(--mono);font-size:9px;letter-spacing:.14em;
   color:var(--ink-3);margin-right:8px;

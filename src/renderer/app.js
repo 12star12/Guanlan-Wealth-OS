@@ -1064,6 +1064,7 @@ $('jt-ask').addEventListener('change', async (e) => {
   const r = await window.api.setTalkAsk(e.target.checked);
   renderTalkPref(r.settings);
   renderTalk(JSTATE.turns);   // 旧气泡里的问句尾巴立刻收起
+  renderJList(JSTATE.journals); // 日记列表展开的全文也同步
   talkMsg(r.settings.talkAsk
     ? '从下一句起，回应末尾会带一句轻问。'
     : '好了，从下一句起只接住、不追问。', 'ok');
@@ -1087,13 +1088,24 @@ function renderFacts(facts = {}) {
 
 function renderJList(list) {
   const el = $('j-list');
+  JSTATE.journals = list;
   $('j-count-stamp').textContent = list.length ? `共 ${list.length} 篇` : '—';
   if (!list.length) {
     el.innerHTML = '<div class="j-empty">还没有写过。今天写第一页吧。</div>';
     return;
   }
 
-  el.innerHTML = list.map((it) => `
+  el.innerHTML = list.map((it) => {
+    const hasBless = !!it.encouragement;
+    // 旧鼓励里的「可以想想：…」跟对话气泡一样只在展示时隐去，不动落盘内容
+    const full = hasBless ? displayTalkText(it.encouragement.text) : '';
+    const short = full.replace(/\n+/g, ' ').slice(0, 72);
+    const more = full.length > 72 || /\n/.test(full);
+    const bless = hasBless ? `
+      <button type="button" class="ji-bless" data-open="0" aria-expanded="false" title="点开看观澜这句话的全文">
+        <span class="ji-src">${it.encouragement.source === 'ai' ? 'AI' : '观澜'}</span><span class="ji-bless-text">${esc(short)}${more ? '…' : ''}</span><span class="ji-bless-full">${esc(full)}</span>${more ? '<span class="ji-more">点开看全文</span>' : ''}
+      </button>` : '';
+    return `
     <div class="j-item" data-id="${esc(it.id)}">
       <div class="ji-head">
         <span class="ji-date">${esc(it.date.replace(/-/g, ' · '))}</span>
@@ -1103,8 +1115,20 @@ function renderJList(list) {
         </div>
       </div>
       <div class="ji-text">${esc(it.text)}</div>
-      ${it.encouragement ? `<div class="ji-bless"><span class="ji-src">${it.encouragement.source === 'ai' ? 'AI' : '观澜'}</span>${esc(String(it.encouragement.text).replace(/\n+/g, ' ').slice(0, 72))}…</div>` : ''}
-    </div>`).join('');
+      ${bless}
+    </div>`;
+  }).join('');
+
+  // 鼓励点开/收起：纯展示切换，不碰数据
+  el.querySelectorAll('.ji-bless').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const open = btn.dataset.open !== '1';
+      btn.dataset.open = open ? '1' : '0';
+      btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      const more = btn.querySelector('.ji-more');
+      if (more) more.textContent = open ? '收起' : '点开看全文';
+    });
+  });
 
   el.querySelectorAll('[data-act]').forEach((btn) => {
     btn.addEventListener('click', async () => {
@@ -1163,9 +1187,9 @@ async function loadJournal() {
     }
   }
   renderFacts(r.facts);
+  renderTalkPref(r.settings);   // 先定追问开关，列表展开时才知道要不要隐去旧提问尾巴
   renderJList(r.journals);
   renderBadge(r.ai);
-  renderTalkPref(r.settings);
   // 对话始终按当前编辑的那天取，别把历史日记的对话刷成今天的
   const talk = await window.api.counselHistory(JSTATE.talkDate);
   renderTalk(talk.turns);
